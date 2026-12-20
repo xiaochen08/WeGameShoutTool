@@ -295,9 +295,9 @@ namespace WeGameShoutTool
 
         private static void ValidateLine(string line, Func<string, string> safetyCheck)
         {
-            if (string.IsNullOrWhiteSpace(line) || line.Length > 10)
+            if (string.IsNullOrWhiteSpace(line) || line.Length > 45)
             {
-                throw new InvalidDataException("模板长度不符合1至10字符限制。");
+                throw new InvalidDataException("模板长度不符合1至45字符限制（加上 /all 后不超过 WeGame 50 字符上限）。");
             }
             foreach (char c in line)
             {
@@ -309,7 +309,8 @@ namespace WeGameShoutTool
                     || category == UnicodeCategory.InitialQuotePunctuation
                     || category == UnicodeCategory.FinalQuotePunctuation
                     || category == UnicodeCategory.OtherPunctuation;
-                if (punctuation && c != '？')
+                bool allowedPunct = c == '？' || c == '！' || c == '，' || c == '。' || c == '、';
+                if (punctuation && !allowedPunct)
                 {
                     throw new InvalidDataException("模板包含不允许的标点。");
                 }

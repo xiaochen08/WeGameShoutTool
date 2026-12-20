@@ -29,10 +29,24 @@ namespace WeGameShoutTool
             }
 
             string[] commandLine = Environment.GetCommandLineArgs();
-            string[] arguments = new string[Math.Max(0, commandLine.Length - 1)];
-            if (arguments.Length > 0)
+            int baseCount = Math.Max(0, commandLine.Length - 1);
+            bool hasFlag = false;
+            for (int i = 1; i < commandLine.Length; i++)
             {
-                Array.Copy(commandLine, 1, arguments, 0, arguments.Length);
+                if (string.Equals(commandLine[i], "--elevate-restart", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasFlag = true;
+                    break;
+                }
+            }
+            string[] arguments = new string[hasFlag ? baseCount : baseCount + 1];
+            if (baseCount > 0)
+            {
+                Array.Copy(commandLine, 1, arguments, 0, baseCount);
+            }
+            if (!hasFlag)
+            {
+                arguments[baseCount] = "--elevate-restart";
             }
             Process.Start(BuildRelaunchInfoForTesting(ApplicationExecutablePath(), arguments));
             return false;

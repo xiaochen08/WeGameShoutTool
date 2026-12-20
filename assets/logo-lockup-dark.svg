@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="220" viewBox="0 0 840 220" fill="none">
+  <defs>
+    <linearGradient id="bgGradD" x1="20" y1="18" x2="178" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3BA2FF"/>
+      <stop offset="50%" stop-color="#0071E3"/>
+      <stop offset="100%" stop-color="#004BA8"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="840" height="220" rx="28" fill="#161616"/>
+  <rect x="20" y="24" width="172" height="172" rx="44" fill="url(#bgGradD)"/>
+  <rect x="22" y="26" width="168" height="168" rx="42" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  <path d="M106 60C136.4 60 161 80.5 161 105.8C161 131.1 136.4 151.6 106 151.6C99.4 151.6 93.1 150.6 87.2 148.8C80.7 154.9 70.8 160.5 59.5 163.1C57.4 163.6 55.9 161.1 57.4 159.4C62.3 153.7 66.4 146.5 68.1 139.7C57.5 131.3 51 119.2 51 105.8C51 80.5 75.6 60 106 60Z" fill="#FFFFFF"/>
+  <rect x="83" y="94" width="10.5" height="25" rx="5.25" fill="#006AE0"/>
+  <rect x="100.75" y="83" width="10.5" height="47" rx="5.25" fill="#006AE0"/>
+  <rect x="118.5" y="91" width="10.5" height="31" rx="5.25" fill="#006AE0"/>
+  <text x="228" y="106" font-family="PingFang SC, Microsoft YaHei UI, Segoe UI, sans-serif" font-size="60" font-weight="700" fill="#EAEAEA" letter-spacing="-1.5">WAGAME 喊话</text>
+  <rect x="228" y="128" width="218" height="40" rx="20" fill="#2E1C22"/>
+  <circle cx="250" cy="148" r="5.5" fill="#FB7299"/>
+  <text x="265" y="156" font-family="PingFang SC, Microsoft YaHei UI, Segoe UI, sans-serif" font-size="21" font-weight="600" fill="#FF8DB0">B站 · bia哩bia哩</text>
+  <text x="466" y="156" font-family="Segoe UI, Microsoft YaHei UI, Segoe UI, sans-serif" font-size="21" font-weight="500" fill="#8E8E8E">V6.28</text>
+</svg>

@@ -7,6 +7,24 @@ namespace WeGameShoutTool
         public const string SecuritySoftwareNotice = "安全软件可能拦截本工具关闭 WeGame 子进程或写入 WeGame 缓存。若安全软件弹出拦截，请仅允许本工具本次操作，或将当前工具 EXE 加入信任列表。不要退出或长期关闭全部防护；本工具也不会自动修改安全软件设置。";
         public const string CustomOverrideFallbackNotice = "已打开 WeGame 自定义修改功能。\r\n\r\n如果软件未生效，请在 WeGame 页面手动修改并保存即可。";
 
+        public static string GetInstruction(
+            bool weGameRunning,
+            bool hasSeenWeGameRunning,
+            bool contentValid,
+            bool contentConfirmed,
+            bool patchBusy,
+            bool patchApplied,
+            bool weGameInstallVerified)
+        {
+            return GetInstructionForTesting(
+                weGameRunning,
+                hasSeenWeGameRunning || weGameInstallVerified,
+                contentValid,
+                contentConfirmed,
+                patchBusy,
+                patchApplied);
+        }
+
         public static string GetInstructionForTesting(
             bool weGameRunning,
             bool hasSeenWeGameRunning,
@@ -36,6 +54,22 @@ namespace WeGameShoutTool
                 return "第2步：请先点击①保存。";
             }
             return "第3步：点击②，工具会安装强力覆盖补丁并重新打开 WeGame。";
+        }
+
+        public static string GetApplyBlockMessage(
+            bool weGameRunning,
+            bool hasSeenWeGameRunning,
+            bool contentValid,
+            bool contentConfirmed,
+            bool patchBusy,
+            bool weGameInstallVerified)
+        {
+            return GetApplyBlockMessageForTesting(
+                weGameRunning,
+                hasSeenWeGameRunning || weGameInstallVerified,
+                contentValid,
+                contentConfirmed,
+                patchBusy);
         }
 
         public static string GetApplyBlockMessageForTesting(

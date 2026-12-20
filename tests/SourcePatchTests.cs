@@ -43,6 +43,16 @@ internal static class SourcePatchTests
             .Replace("ct(()=>{no(\"setting\"),U(),o()});", "dt(()=>{no(\"setting\"),U(),o()});");
     }
 
+    private static string V675WeGameSource()
+    {
+        return "import{service as ve,tgp as it,loadjs as el,baseRequest as ut,report as tl}from\"@tencent/wegame-web-sdk\";"
+            + "const fs=async()=>null,In=e=>ut({url:\"SetShoutMessage\",data:e}),Hn=at(()=>{const{state:t}=Xe(()=>fs(),null,{});const o=a=>On.decode(a);return{originalAnnounce:o}}),Ls=!1;"
+            + "const Os=M({__name:\"others\",setup(){const l=b=>!0,f={value:[]},d={value:{title:\"x\",key:1,contents:[\"a\"]}},Ut={info:x=>x};if(b===Be){d.value=null}"
+            + "const H=()=>{const b={},L={title:d.value.title,key:d.value.key,...d.value.contents.reduce((V,ae,$e)=>({...V,[$e]:ae}),b)};In(L)};return[l,H]}});"
+            + "/* GetShoutMessage shout_message 一键喊话 */"
+            + "je(()=>{er(\"setting\"),v(\"mounted\"),window.addEventListener(\"popstate\",F),window.addEventListener(\"hashchange\",F),y(),x()}),Xn(()=>{});";
+    }
+
 
     private static string InvokePatch(MethodInfo method, string source)
     {
@@ -86,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.22.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.22.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.28.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.28.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -127,14 +137,12 @@ internal static class SourcePatchTests
         Check(patched.Contains("喊话已保存"), "success feedback included");
         Check(patched.Contains("保存失败，错误码："), "error code feedback included");
         Check(patched.Contains("http://127.0.0.1:27777/phrases"), "local tool endpoint injected");
-        Check(patched.Contains("r(X);") && patched.Contains("/sync-result?code="), "automatic sync result is reported to the local tool");
-        Check(patched.Contains("__WG_SHOUT_FORCE_V1__") && patched.Contains("setInterval"), "strong override repeats during the WeGame session");
-        Check(patched.Contains("/sync-result?code="), "strong override reports the authenticated save result");
-        Check(patched.Contains("__WG_SHOUT_PAYLOAD_V4__") && !patched.Contains("__WG_SHOUT_PAYLOAD_V3__"), "payload compatibility marker upgraded to V4");
-        Check(patched.Contains("x={...q,...w,title:q.title||w.title,key:q.key||w.key}"), "sync preserves the current WeGame scheme fields");
-        Check(patched.Contains("if(globalThis.__wgstBusy)return") && patched.Contains("finally{globalThis.__wgstBusy=0}") && patched.Contains("setInterval(s,10000)"), "strong override prevents overlapping sync while retaining polling");
-        Check(patched.Contains("same=[0,1,2,3,4,5,6,7,8,9].every") && patched.Contains("if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}"), "identical phrases skip WeGame save");
-        Check(patched.Contains("__WG_SHOUT_PAYLOAD_V4__") && !patched.Contains("__WG_SHOUT_PAYLOAD_V3__"), "payload compatibility marker upgrades to V4");
+        Check(patched.Contains("resultUrl") && patched.Contains("&stage="), "sync result uses the desktop-provided operation-bound receipt URL");
+        Check(!patched.Contains("__WG_SHOUT_FORCE_V1__") && !patched.Contains("__WG_SHOUT_PAYLOAD_V4__"), "page does not keep an unobserved success flag or redundant patch markers");
+        Check(patched.Contains("setInterval(s,10000)"), "strong override repeats during the WeGame session");
+        Check(patched.Contains("w.title=q.title||w.title;w.key=q.key||w.key;t=\"save\";const v=await ft(w)"), "sync preserves the current WeGame scheme fields");
+        Check(patched.Contains("if(a.status===423||a.status===409)return;") && !patched.Contains("__wgstBusy"), "desktop write fence rejects paused or overlapping page requests");
+        Check(patched.Contains("same=k.every") && patched.Contains("t=\"compare\";r(-2)"), "identical phrases skip WeGame save");
         Check(patched.Contains("Gt.decode") && patched.Contains("shout_message"), "sync extracts the current announce object before saving");
         Check(!patched.Contains("sync-result?code=?code="), "sync result callback uses a valid query string");
         string currentPatched = null;
@@ -149,12 +157,70 @@ internal static class SourcePatchTests
             Console.WriteLine("FAIL current WeGame source patch threw: " + (inner == null ? ex.GetType().FullName : inner.GetType().FullName + " - " + inner.Message));
         }
         Check(currentPatched != null && currentPatched.Contains("d.value.title") && currentPatched.Contains("dt(()=>{const s=async()=>"), "current WeGame source with renamed save state is patched");
-        Check(currentPatched != null && currentPatched.Contains("if(globalThis.__wgstBusy)return") && currentPatched.Contains("if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}"), "current page uses the same save guard and no-op result");
+        Check(currentPatched != null && currentPatched.Contains("if(a.status===423||a.status===409)return;")
+            && currentPatched.Contains("t=\"compare\";r(-2)") && !currentPatched.Contains("__WG_SHOUT_FORCE_V1__"),
+            "current page delegates write fencing to the desktop and reports a correlated no-op");
+        string v675Patched = null;
+        try
+        {
+            v675Patched = InvokePatch(method, V675WeGameSource());
+        }
+        catch (TargetInvocationException ex)
+        {
+            failures++;
+            Exception inner = ex.InnerException;
+            Console.WriteLine("FAIL V6.7.5 WeGame source patch threw: " + (inner == null ? ex.GetType().FullName : inner.GetType().FullName + " - " + inner.Message));
+        }
+        Check(v675Patched != null && v675Patched.Contains("Ls=!0") && v675Patched.Contains("l=b=>f.value[b]")
+            && v675Patched.Contains("cookie as WgCk") && v675Patched.Contains("m_get_client_info")
+            && v675Patched.Contains("Xe(async()=>{await WgAuth();return fs()},null,{})")
+            && v675Patched.Contains("H=async()=>{") && v675Patched.Contains("Ut.info({description:")
+            && v675Patched.Contains("je(()=>{const s=async()=>{") && v675Patched.Contains("On.decode(b.shout_message)")
+            && v675Patched.Contains("const res=await In(pl)") && v675Patched.Contains("resultUrl")
+            && v675Patched.Contains("if(!1&&b===Be){") && v675Patched.Contains("clearInterval(globalThis.__wgst)")
+            && v675Patched.Contains("typeof m==\"function\"&&await m()"),
+            "WeGame 6.7.5 setting page structure is patched completely with auto-reset neutralized and state refresh wired");
+        Check(v675Patched != null && InvokePatch(method, v675Patched) == v675Patched,
+            "WeGame 6.7.5 patched page remains idempotent");
+        if (v675Patched != null)
+        {
+            string simulatedV623 = v675Patched
+                .Replace("M.resultUrl+n+\"&stage=\"+t", "m.resultUrl+n+\"&stage=\"+t")
+                .Replace("t=\"compare\";R(-2)", "t=\"compare\";r(-2)");
+            string upgradedFromV623 = InvokePatch(method, simulatedV623);
+            Check(upgradedFromV623 == v675Patched, "transitional V6.23 patched V6.7.5 cache upgrades cleanly to V6.24");
+        }
+        MethodInfo buildPhrasesJson = patcher.GetMethod("BuildPhrasesJson", BindingFlags.Public | BindingFlags.Static);
+        Check(buildPhrasesJson != null, "phrases JSON builder exists");
+        if (buildPhrasesJson != null)
+        {
+            string builtJson = (string)buildPhrasesJson.Invoke(null, new object[] { new string[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" } });
+            Check(builtJson.Contains("\"title\":\"通用告警\"") && !builtJson.Contains("\"title\":\"自定义\""),
+                "default sync payload title uses 通用告警 instead of 自定义 to avoid triggering official page reset");
+        }
+        Type phraseServerType = assembly.GetType("WeGameShoutTool.PhraseServer", false);
+        MethodInfo resolveOrigin = phraseServerType == null ? null : phraseServerType.GetMethod("TryResolveAllowedOriginForTesting", BindingFlags.Public | BindingFlags.Static);
+        Check(resolveOrigin != null, "dynamic CORS origin validator is testable");
+        if (resolveOrigin != null)
+        {
+            object[] wegameOriginArgs = new object[] { "https://www.wegame.com.cn", null };
+            bool wegameAllowed = (bool)resolveOrigin.Invoke(null, wegameOriginArgs);
+            Check(wegameAllowed && (string)wegameOriginArgs[1] == "https://www.wegame.com.cn",
+                "CORS origin validator accepts www.wegame.com.cn");
+            object[] gtimgOriginArgs = new object[] { "https://wegame.gtimg.com", null };
+            bool gtimgAllowed = (bool)resolveOrigin.Invoke(null, gtimgOriginArgs);
+            Check(gtimgAllowed && (string)gtimgOriginArgs[1] == "https://wegame.gtimg.com",
+                "CORS origin validator accepts wegame.gtimg.com");
+            object[] evilOriginArgs = new object[] { "https://evil.example.com", null };
+            bool evilAllowed = (bool)resolveOrigin.Invoke(null, evilOriginArgs);
+            Check(!evilAllowed, "CORS origin validator rejects untrusted third-party origins");
+        }
         MethodInfo isSettingPage = patcher.GetMethod("IsSettingPageSourceForTesting", BindingFlags.Public | BindingFlags.Static);
         Check(isSettingPage != null, "setting page fingerprint entry exists");
         if (isSettingPage != null)
         {
             Check((bool)isSettingPage.Invoke(null, new object[] { OriginalSource() + "shout_message __name:\"others\" 一键喊话" }), "setting page fingerprint accepts current page");
+            Check((bool)isSettingPage.Invoke(null, new object[] { V675WeGameSource() }), "setting page fingerprint accepts WeGame 6.7.5 page");
             Check(!(bool)isSettingPage.Invoke(null, new object[] { OriginalSource() }), "setting page fingerprint rejects unrelated page");
         }
         MethodInfo buildNoCompatibleCacheReport = patcher.GetMethod("BuildNoCompatibleCacheReportForTesting", BindingFlags.Public | BindingFlags.Static);
@@ -219,63 +285,40 @@ internal static class SourcePatchTests
         string patchedAgain = InvokePatch(method, patched);
         Check(patchedAgain == patched, "already patched source remains unchanged");
 
-        string oldToolPath = Path.Combine(Path.GetDirectoryName(toolPath), "WeGame喊话自定义工具.exe");
-        if (!File.Exists(oldToolPath) || string.Equals(Path.GetFullPath(oldToolPath), Path.GetFullPath(toolPath), StringComparison.OrdinalIgnoreCase))
+        string v616FixturePath = Path.Combine(Directory.GetCurrentDirectory(), "tests", "fixtures", "v6.16-legacy-page.js");
+        if (File.Exists(v616FixturePath))
         {
-            oldToolPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(toolPath), "..", "dist", "WeGame喊话自定义工具-v6.16-candidate.exe"));
-        }
-        if (File.Exists(oldToolPath) && !string.Equals(Path.GetFullPath(oldToolPath), Path.GetFullPath(toolPath), StringComparison.OrdinalIgnoreCase))
-        {
-            Assembly oldAssembly = Assembly.LoadFrom(oldToolPath);
-            Type oldPatcher = oldAssembly.GetType("WeGameShoutTool.Patcher", false);
-            MethodInfo oldPatchMethod = oldPatcher == null ? null : oldPatcher.GetMethod("PatchSourceForTesting", BindingFlags.Public | BindingFlags.Static);
-            if (oldPatchMethod != null)
-            {
-                string oldPatched = InvokePatch(oldPatchMethod, OriginalSource());
-                string upgraded = InvokePatch(method, oldPatched);
-                Check(oldPatched.Contains("__WG_SHOUT_FORCE_V1__") && !oldPatched.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.16 fixture is recognized as legacy payload");
-                Check(upgraded.Contains("__WG_SHOUT_PAYLOAD_V4__") && upgraded.Contains("x={...q,...w,title:q.title||w.title,key:q.key||w.key}"), "V6.16 patch upgrades to the current payload format");
-                Check(InvokePatch(method, upgraded) == upgraded, "upgraded payload remains idempotent");
-            }
-            else
-            {
-                Check(false, "V6.16 patch fixture entry exists");
-            }
+            string oldPatched = File.ReadAllText(v616FixturePath, Encoding.UTF8);
+            string upgraded = InvokePatch(method, oldPatched);
+            Check(oldPatched.Contains("__WG_SHOUT_FORCE_V1__") && !oldPatched.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.16 source fixture is recognized as a legacy payload");
+            Check(upgraded.Contains("resultUrl") && upgraded.Contains("w.title=q.title||w.title;w.key=q.key||w.key")
+                && !upgraded.Contains("__WG_SHOUT_FORCE_V1__"), "V6.16 patch upgrades to the current correlated payload format");
+            Check(InvokePatch(method, upgraded) == upgraded, "upgraded payload remains idempotent");
         }
         else
         {
-            Check(false, "V6.16 patch fixture executable is available");
+            Check(false, "V6.16 source fixture is available");
         }
 
-        string v617ToolPath = Path.Combine(Path.GetDirectoryName(toolPath), "WeGame喊话自定义工具-v6.17.exe");
-        if (!File.Exists(v617ToolPath))
+        string v617LegacyFixturePath = Path.Combine(Directory.GetCurrentDirectory(), "tests", "fixtures", "v6.17-legacy-page.js");
+        string v617CurrentFixturePath = Path.Combine(Directory.GetCurrentDirectory(), "tests", "fixtures", "v6.17-current-page.js");
+        if (File.Exists(v617LegacyFixturePath) && File.Exists(v617CurrentFixturePath))
         {
-            v617ToolPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(toolPath), "..", "dist", "WeGame喊话自定义工具-v6.17.exe"));
-        }
-        if (File.Exists(v617ToolPath) && !string.Equals(Path.GetFullPath(v617ToolPath), Path.GetFullPath(toolPath), StringComparison.OrdinalIgnoreCase))
-        {
-            Assembly v617Assembly = Assembly.LoadFrom(v617ToolPath);
-            Type v617Patcher = v617Assembly.GetType("WeGameShoutTool.Patcher", false);
-            MethodInfo v617Patch = v617Patcher == null ? null : v617Patcher.GetMethod("PatchSourceForTesting", BindingFlags.Public | BindingFlags.Static);
-            if (v617Patch != null)
-            {
-                string v617Legacy = InvokePatch(v617Patch, OriginalSource() + "shout_message __name:\"others\" 一键喊话");
-                string v617Current = InvokePatch(v617Patch, CurrentWeGameSource() + "shout_message __name:\"others\" 一键喊话");
-                Check(v617Legacy.Contains("__WG_SHOUT_PAYLOAD_V2__") && v617Current.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.17 fixtures use the V2 payload marker");
-                string upgradedLegacy = InvokePatch(method, v617Legacy);
-                string upgradedCurrent = InvokePatch(method, v617Current);
-                Check(upgradedLegacy.Contains("__WG_SHOUT_PAYLOAD_V4__") && !upgradedLegacy.Contains("__WG_SHOUT_PAYLOAD_V3__") && !upgradedLegacy.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.17 legacy mount upgrades to V4");
-                Check(upgradedCurrent.Contains("__WG_SHOUT_PAYLOAD_V4__") && !upgradedCurrent.Contains("__WG_SHOUT_PAYLOAD_V3__") && !upgradedCurrent.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.17 current mount upgrades to V4");
-                Check(InvokePatch(method, upgradedLegacy) == upgradedLegacy && InvokePatch(method, upgradedCurrent) == upgradedCurrent, "V6.17 upgrades remain idempotent");
-            }
-            else
-            {
-                Check(false, "V6.17 patch fixture entry exists");
-            }
+            string v617Legacy = File.ReadAllText(v617LegacyFixturePath, Encoding.UTF8);
+            string v617Current = File.ReadAllText(v617CurrentFixturePath, Encoding.UTF8);
+            Check(v617Legacy.Contains("__WG_SHOUT_PAYLOAD_V2__") && v617Current.Contains("__WG_SHOUT_PAYLOAD_V2__"), "V6.17 source fixtures retain the historical V2 payload marker");
+            Check(v617Legacy.Contains("ct(()=>") && v617Current.Contains("dt(()=>"), "V6.17 source fixtures cover both legacy and renamed setting-page mounts");
+            string upgradedLegacy = InvokePatch(method, v617Legacy);
+            string upgradedCurrent = InvokePatch(method, v617Current);
+            Check(upgradedLegacy.Contains("resultUrl") && !upgradedLegacy.Contains("__WG_SHOUT_PAYLOAD_V3__")
+                && !upgradedLegacy.Contains("__WG_SHOUT_PAYLOAD_V2__") && !upgradedLegacy.Contains("__WG_SHOUT_FORCE_V1__"), "V6.17 legacy mount upgrades to the correlated protocol");
+            Check(upgradedCurrent.Contains("resultUrl") && !upgradedCurrent.Contains("__WG_SHOUT_PAYLOAD_V3__")
+                && !upgradedCurrent.Contains("__WG_SHOUT_PAYLOAD_V2__") && !upgradedCurrent.Contains("__WG_SHOUT_FORCE_V1__"), "V6.17 current mount upgrades to the correlated protocol");
+            Check(InvokePatch(method, upgradedLegacy) == upgradedLegacy && InvokePatch(method, upgradedCurrent) == upgradedCurrent, "V6.17 source-fixture upgrades remain idempotent");
         }
         else
         {
-            Check(false, "V6.17 patch fixture executable is available");
+            Check(false, "V6.17 legacy and current page source fixtures are available");
         }
 
         bool incompatibleRejected = false;
@@ -554,10 +597,10 @@ internal static class SourcePatchTests
                 foreach (string phrase in allPhrases)
                 {
                     unique.Add(phrase);
-                    lengthsValid = lengthsValid && phrase.Length >= 1 && phrase.Length <= 10;
+                    lengthsValid = lengthsValid && phrase.Length >= 1 && phrase.Length <= 45;
                     safetyValid = safetyValid && safetyCheck(phrase) == null;
                 }
-                Check(themeCount == 10, "default template library has 10 themes");
+                Check(themeCount == 2, "default template library has 2 themes");
                 Check(packCount == 100, "default template library has 100 packs");
                 Check(phraseCount == 1000, "default template library has 1000 phrases");
                 Check(unique.Count == 1000, "default template phrases globally unique");
@@ -612,7 +655,7 @@ internal static class SourcePatchTests
                 string[] packA = (string[])getPack.Invoke(library, new object[] { 0, 0 });
                 string[] packB = (string[])getPack.Invoke(library, new object[] { 0, 0 });
                 Check(string.Join("|", packA) == string.Join("|", packB), "fixed pack order deterministic");
-                Check(packA[0] == "上路就这？" && packA[1] == "上路还来吗？", "fixed pack is opponent-facing game banter");
+                Check(packA[0] == "塔实弟" && packA[1] == "一直站塔后面可真踏实啊。", "fixed pack is opponent-facing game banter");
                 string[] randomPack = (string[])getRandomPack.Invoke(library, new object[] { new Random(7) });
                 Check(randomPack.Length == 10, "random fixed pack has ten lines");
                 string[] mixed = (string[])getMixed.Invoke(library, new object[] { 10, new Random(7) });
@@ -691,12 +734,19 @@ internal static class SourcePatchTests
             FieldInfo toolVersionField = compatibilityType.GetField("ToolVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo supportedWeGameField = compatibilityType.GetField("SupportedWeGameVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo newlySupportedWeGameField = compatibilityType.GetField("NewlySupportedWeGameVersion", BindingFlags.Public | BindingFlags.Static);
+            FieldInfo latestSupportedWeGameField = compatibilityType.GetField("LatestSupportedWeGameVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.22", "tool version is centralized at 6.22");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.28", "tool version is centralized at 6.28");
+            MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
+            Check(requiresSplitPage != null
+                && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
+                && !(bool)requiresSplitPage.Invoke(null, new object[] { "6.6.1.9201" }),
+                "cache generation policy isolates WeGame 6.7+ split-bundle setting pages from legacy caches");
             Check(supportedWeGameField != null && (string)supportedWeGameField.GetValue(null) == "6.6.0.9080", "supported WeGame version is explicit");
             Check(newlySupportedWeGameField != null && (string)newlySupportedWeGameField.GetValue(null) == "6.6.1.9201", "new supported WeGame version is explicit");
+            Check(latestSupportedWeGameField != null && (string)latestSupportedWeGameField.GetValue(null) == "6.7.5.11133", "latest supported WeGame version 6.7.5.11133 is explicit");
             Check(supportedAssistantField != null && (string)supportedAssistantField.GetValue(null) == "5.15.1.1018", "supported assistant version is explicit");
             Check(unsupportedMessageField != null && ((string)unsupportedMessageField.GetValue(null)).Contains("软件已更新") && ((string)unsupportedMessageField.GetValue(null)).Contains("请联系作者"), "unsupported version message is explicit");
             Check(evaluateVersions != null, "compatibility evaluator is testable");
@@ -704,6 +754,8 @@ internal static class SourcePatchTests
             {
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9080", "5.15.1.1018" }) == 1, "known WeGame and assistant pair is supported");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.1.9201", "5.15.1.1018" }) == 1, "new WeGame 6.6.1.9201 with supported assistant is accepted");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.1.1018" }) == 1, "latest WeGame 6.7.5.11133 with supported assistant is accepted");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.2.1" }) == -1, "latest WeGame still rejects an unknown assistant version");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.1.9201", "5.15.2.1" }) == -1, "new WeGame still rejects an unknown assistant version");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9999", "5.15.1.1018" }) == -1, "updated WeGame is rejected");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9080", "5.15.2.1" }) == -1, "updated assistant is rejected");
@@ -774,6 +826,67 @@ internal static class SourcePatchTests
         Check(processControllerType != null, "verified WeGame process controller exists");
         if (processControllerType != null)
         {
+            Type processCounterType = typeof(Func<string, int>);
+            Type byRefBool = typeof(bool).MakeByRefType();
+            Type byRefString = typeof(string).MakeByRefType();
+            MethodInfo tryRuntimeProcesses = processControllerType.GetMethod(
+                "TryCheckRuntimeProcesses",
+                BindingFlags.NonPublic | BindingFlags.Static,
+                null,
+                new Type[] { processCounterType, byRefBool, byRefBool, byRefString },
+                null);
+            MethodInfo ensureRuntimeProcessesIdle = processControllerType.GetMethod(
+                "EnsureRuntimeProcessesIdle",
+                BindingFlags.NonPublic | BindingFlags.Static,
+                null,
+                new Type[] { processCounterType },
+                null);
+            Check(tryRuntimeProcesses != null, "runtime process preflight preserves an unknown state on query failure");
+            Check(ensureRuntimeProcessesIdle != null, "runtime process operation gate is testable without real processes");
+            if (tryRuntimeProcesses != null && ensureRuntimeProcessesIdle != null)
+            {
+                Func<string, int> noProcesses = delegate { return 0; };
+                object[] idleArguments = new object[] { noProcesses, false, false, null };
+                bool idleKnown = (bool)tryRuntimeProcesses.Invoke(null, idleArguments);
+                Check(idleKnown && !(bool)idleArguments[1] && !(bool)idleArguments[2], "known idle process state is distinguished from unknown");
+
+                Func<string, int> gameQueryFailure = delegate(string name)
+                {
+                    if (name == "LeagueClient") throw new InvalidOperationException("simulated process query failure");
+                    return 0;
+                };
+                object[] unknownGameArguments = new object[] { gameQueryFailure, false, false, null };
+                bool gameStateKnown = (bool)tryRuntimeProcesses.Invoke(null, unknownGameArguments);
+                Check(!gameStateKnown && !string.IsNullOrWhiteSpace((string)unknownGameArguments[3]), "game process query failure remains unknown rather than becoming not-running");
+
+                Func<string, int> updateQueryFailure = delegate(string name)
+                {
+                    if (name == "wegame_update") throw new InvalidOperationException("simulated updater query failure");
+                    return 0;
+                };
+                object[] unknownUpdateArguments = new object[] { updateQueryFailure, false, false, null };
+                bool updateStateKnown = (bool)tryRuntimeProcesses.Invoke(null, unknownUpdateArguments);
+                Check(!updateStateKnown && !string.IsNullOrWhiteSpace((string)unknownUpdateArguments[3]), "updater process query failure remains unknown rather than becoming not-running");
+
+                bool unknownBlocksOperations = false;
+                try
+                {
+                    ensureRuntimeProcessesIdle.Invoke(null, new object[] { gameQueryFailure });
+                }
+                catch (TargetInvocationException ex)
+                {
+                    unknownBlocksOperations = ex.InnerException is InvalidOperationException
+                        && ex.InnerException.Message.Contains("无法确认")
+                        && ex.InnerException.Message.Contains("已停止");
+                }
+                Check(unknownBlocksOperations, "unknown process state blocks process operations and cache writes");
+
+                Func<string, int> gameRunning = delegate(string name) { return name == "LeagueClient" ? 1 : 0; };
+                Func<string, int> updateRunning = delegate(string name) { return name == "wegame_update" ? 1 : 0; };
+                Check(ThrowsInvocation(ensureRuntimeProcessesIdle, new object[] { gameRunning }), "running game blocks process operations and cache writes");
+                Check(ThrowsInvocation(ensureRuntimeProcessesIdle, new object[] { updateRunning }), "running updater blocks process operations and cache writes");
+            }
+
             MethodInfo selectProcessIds = processControllerType.GetMethod("SelectVerifiedProcessIdsForTesting", BindingFlags.Public | BindingFlags.Static);
             Check(selectProcessIds != null, "verified process selection test entry exists");
             if (selectProcessIds != null)

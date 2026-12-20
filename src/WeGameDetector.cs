@@ -26,13 +26,37 @@ namespace WeGameShoutTool
 
     public static class ToolCompatibility
     {
-        public const string ToolVersion = "6.22";
-        public const string ToolAssemblyVersion = "6.22.0.0";
+        public const string ToolVersion = "6.28";
+        public const string ToolAssemblyVersion = "6.28.0.0";
         public const string SupportedWeGameVersion = "6.6.0.9080";
         public const string NewlySupportedWeGameVersion = "6.6.1.9201";
+        public const string LatestSupportedWeGameVersion = "6.7.5.11133";
         public const string SupportedAssistantVersion = "5.15.1.1018";
-        public const string SupportedWeGameVersionsDisplay = SupportedWeGameVersion + "、" + NewlySupportedWeGameVersion;
+        public const string SupportedWeGameVersionsDisplay = SupportedWeGameVersion + "、" + NewlySupportedWeGameVersion + "、" + LatestSupportedWeGameVersion;
         public const string UnsupportedMessage = "软件已更新，当前工具版本不适用，请联系作者。";
+
+        public static bool RequiresSplitSettingPage(string weGameVersion)
+        {
+            string normalized = NormalizeVersion(weGameVersion);
+            if (normalized == null)
+            {
+                return false;
+            }
+            if (string.Equals(normalized, LatestSupportedWeGameVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            string[] parts = normalized.Split('.');
+            int major;
+            int minor;
+            if (parts.Length >= 2
+                && int.TryParse(parts[0], out major)
+                && int.TryParse(parts[1], out minor))
+            {
+                return major > 6 || (major == 6 && minor >= 7);
+            }
+            return false;
+        }
 
         public static int Evaluate(WeGameStatus status)
         {
@@ -52,7 +76,8 @@ namespace WeGameShoutTool
                 return 0;
             }
             bool supportedWeGame = string.Equals(normalizedWeGame, SupportedWeGameVersion, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(normalizedWeGame, NewlySupportedWeGameVersion, StringComparison.OrdinalIgnoreCase);
+                || string.Equals(normalizedWeGame, NewlySupportedWeGameVersion, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedWeGame, LatestSupportedWeGameVersion, StringComparison.OrdinalIgnoreCase);
             return supportedWeGame
                 && string.Equals(normalizedAssistant, SupportedAssistantVersion, StringComparison.OrdinalIgnoreCase)
                 ? 1

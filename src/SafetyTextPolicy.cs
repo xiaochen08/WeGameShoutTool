@@ -27,15 +27,24 @@ namespace WeGameShoutTool
 
     public static class SafetyTextPolicy
     {
-        private sealed class CompiledRule
+        /// <summary>
+        /// 不可变 Aho-Corasick 自动机快照：零锁读取、严格 O(L) 单遍多模式扫描，零 GC 拷贝。
+        /// </summary>
+        private sealed class AutomatonNode
         {
-            public string Category;
-            public string Normalized;
+            public readonly Dictionary<char, AutomatonNode> Next = new Dictionary<char, AutomatonNode>();
+            public AutomatonNode Fail;
+            public string OutputCategory; // first matching rule category with length >= 2
+        }
+
+        private sealed class CompiledSnapshot
+        {
+            public readonly AutomatonNode Root = new AutomatonNode();
+            public readonly Dictionary<char, string> SingleCharExactRules = new Dictionary<char, string>();
         }
 
         private static readonly object SyncRoot = new object();
-        private static List<CompiledRule> rules = new List<CompiledRule>();
-        private static bool rulesReady;
+        private static volatile CompiledSnapshot activeSnapshot;
 
         static SafetyTextPolicy()
         {
@@ -48,22 +57,21 @@ namespace WeGameShoutTool
                 }
                 catch
                 {
-                    rulesReady = false;
+                    activeSnapshot = null;
                 }
             }
         }
 
         public static bool RulesReady
         {
-            get { lock (SyncRoot) { return rulesReady; } }
+            get { return activeSnapshot != null; }
         }
 
         public static void LoadRules(string path)
         {
             lock (SyncRoot)
             {
-                rules = new List<CompiledRule>();
-                rulesReady = false;
+                activeSnapshot = null;
             }
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
@@ -77,7 +85,7 @@ namespace WeGameShoutTool
                 throw new InvalidDataException("安全规则文件结构或版本不兼容。");
             }
 
-            List<CompiledRule> compiled = new List<CompiledRule>();
+            CompiledSnapshot snapshot = new CompiledSnapshot();
             foreach (SafetyRuleCategory category in file.Categories)
             {
                 if (category == null || string.IsNullOrWhiteSpace(category.Name) || category.FormsBase64 == null)
@@ -100,14 +108,66 @@ namespace WeGameShoutTool
                     {
                         throw new InvalidDataException("安全规则包含空条目。");
                     }
-                    compiled.Add(new CompiledRule { Category = category.Name, Normalized = normalized });
+                    if (normalized.Length == 1)
+                    {
+                        if (!snapshot.SingleCharExactRules.ContainsKey(normalized[0]))
+                        {
+                            snapshot.SingleCharExactRules[normalized[0]] = category.Name;
+                        }
+                    }
+                    else
+                    {
+                        AutomatonNode cur = snapshot.Root;
+                        for (int i = 0; i < normalized.Length; i++)
+                        {
+                            char c = normalized[i];
+                            AutomatonNode next;
+                            if (!cur.Next.TryGetValue(c, out next))
+                            {
+                                next = new AutomatonNode();
+                                cur.Next[c] = next;
+                            }
+                            cur = next;
+                        }
+                        if (cur.OutputCategory == null)
+                        {
+                            cur.OutputCategory = category.Name;
+                        }
+                    }
+                }
+            }
+
+            // Build Aho-Corasick failure links via BFS
+            Queue<AutomatonNode> queue = new Queue<AutomatonNode>();
+            foreach (KeyValuePair<char, AutomatonNode> kv in snapshot.Root.Next)
+            {
+                kv.Value.Fail = snapshot.Root;
+                queue.Enqueue(kv.Value);
+            }
+            while (queue.Count > 0)
+            {
+                AutomatonNode current = queue.Dequeue();
+                foreach (KeyValuePair<char, AutomatonNode> kv in current.Next)
+                {
+                    char ch = kv.Key;
+                    AutomatonNode child = kv.Value;
+                    AutomatonNode fallback = current.Fail;
+                    while (fallback != null && !fallback.Next.ContainsKey(ch))
+                    {
+                        fallback = fallback.Fail;
+                    }
+                    child.Fail = fallback == null ? snapshot.Root : fallback.Next[ch];
+                    if (child.OutputCategory == null && child.Fail != null)
+                    {
+                        child.OutputCategory = child.Fail.OutputCategory;
+                    }
+                    queue.Enqueue(child);
                 }
             }
 
             lock (SyncRoot)
             {
-                rules = compiled;
-                rulesReady = true;
+                activeSnapshot = snapshot;
             }
         }
 
@@ -125,24 +185,40 @@ namespace WeGameShoutTool
                 return null;
             }
 
-            List<CompiledRule> snapshot;
-            lock (SyncRoot)
+            CompiledSnapshot snapshot = activeSnapshot;
+            if (snapshot == null)
             {
-                if (!rulesReady)
-                {
-                    return "安全规则不可用";
-                }
-                snapshot = new List<CompiledRule>(rules);
+                return "安全规则不可用";
             }
 
-            foreach (CompiledRule rule in snapshot)
+            // Exact single-character rule check (preserves original contract)
+            if (normalized.Length == 1)
             {
-                bool matched = rule.Normalized.Length == 1
-                    ? string.Equals(normalized, rule.Normalized, StringComparison.Ordinal)
-                    : normalized.IndexOf(rule.Normalized, StringComparison.Ordinal) >= 0;
-                if (matched)
+                string singleCat;
+                if (snapshot.SingleCharExactRules.TryGetValue(normalized[0], out singleCat))
                 {
-                    return rule.Category;
+                    return singleCat;
+                }
+                return null;
+            }
+
+            // Linear O(L) Aho-Corasick scan
+            AutomatonNode node = snapshot.Root;
+            for (int i = 0; i < normalized.Length; i++)
+            {
+                char ch = normalized[i];
+                AutomatonNode next;
+                while (node != snapshot.Root && !node.Next.TryGetValue(ch, out next))
+                {
+                    node = node.Fail;
+                }
+                if (node.Next.TryGetValue(ch, out next))
+                {
+                    node = next;
+                }
+                if (node.OutputCategory != null)
+                {
+                    return node.OutputCategory;
                 }
             }
             return null;

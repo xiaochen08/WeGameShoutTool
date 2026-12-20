@@ -7,6 +7,7 @@ namespace WeGameShoutTool
 {
     public sealed class RuntimeLogger
     {
+        private const long MaxLogFileBytes = 1024 * 1024;
         private readonly object syncRoot = new object();
         private readonly string path;
         private readonly string sessionId;
@@ -47,6 +48,7 @@ namespace WeGameShoutTool
                 {
                     string directory = Path.GetDirectoryName(Path.GetFullPath(path));
                     Directory.CreateDirectory(directory);
+                    RotateIfOversized(path);
                     File.AppendAllText(path, line, new UTF8Encoding(false));
                 }
             }
@@ -63,6 +65,31 @@ namespace WeGameShoutTool
         public void WriteException(string operation, Exception exception)
         {
             Write("异常", (operation ?? "未命名操作") + " | " + FormatException(exception));
+        }
+
+        private static void RotateIfOversized(string logFilePath)
+        {
+            try
+            {
+                if (!File.Exists(logFilePath))
+                {
+                    return;
+                }
+                FileInfo info = new FileInfo(logFilePath);
+                if (info.Length < MaxLogFileBytes)
+                {
+                    return;
+                }
+                string archivePath = logFilePath + ".1";
+                if (File.Exists(archivePath))
+                {
+                    File.Delete(archivePath);
+                }
+                File.Move(logFilePath, archivePath);
+            }
+            catch
+            {
+            }
         }
 
         private static string FormatException(Exception exception)
@@ -148,10 +175,12 @@ namespace WeGameShoutTool
             {
                 throw new ArgumentNullException("state");
             }
-            string directory = Path.GetDirectoryName(Path.GetFullPath(path));
-            Directory.CreateDirectory(directory);
             string json = new JavaScriptSerializer().Serialize(state);
-            File.WriteAllText(path, json, new UTF8Encoding(false));
+            PhrasePersistenceResult result = PhrasePlanStore.WriteJsonAtomic(path, json);
+            if (!result.Succeeded)
+            {
+                throw new IOException("工具状态原子写入失败：" + (result.Error ?? "未知错误"));
+            }
         }
     }
 }

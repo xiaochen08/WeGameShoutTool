@@ -23,12 +23,14 @@ namespace WeGameShoutTool
     {
         private const string Endpoint = "http://127.0.0.1:27777/phrases";
         private const string ResultEndpoint = "http://127.0.0.1:27777/sync-result?code=";
-        private const string StrongMarker = "__WG_SHOUT_FORCE_V1__";
-        private const string PayloadMarker = "__WG_SHOUT_PAYLOAD_V4__";
         public const int NoSaveNeededResultCode = -2;
+        public const int ReadbackMismatchResultCode = -3;
         public const int MaxPhraseLength = 150;
         public const int WeGameMaxPhraseLength = 50;
         public const int AllAudiencePrefixLength = 5;
+        public const int PagePollIntervalMilliseconds = 10000;
+        public const int PageOperationTimeoutMilliseconds = 15000;
+        public const int PageHeartbeatTimeoutMilliseconds = 25000;
         private const string OldImport = "j as je,k as Kt";
         private const string NewImport = "j as je,g as WgAuth,k as Kt";
         private const string OldRead = "je(()=>zt(),null,{})";
@@ -46,8 +48,39 @@ namespace WeGameShoutTool
         private const string V2CurrentNewMount = "dt(()=>{const s=async()=>{try{const w=await fetch(\"" + Endpoint + "\",{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},x={...p,...w,title:p.title??w.title,key:p.key??w.key},v=await ft(x),X=v?.result?.error_code;fetch(\"" + ResultEndpoint + "\"+(X??-1),{cache:\"no-store\"}),X===0?(qe.info({description:\"已从喊话工具同步 强力覆盖已生效\"}),globalThis.__WG_SHOUT_FORCE_V1__=1):qe.info({description:\"保存失败，错误码：\"+(X??\"未知\")})}catch(w){console.error(\"喊话工具同步失败\",w)}};globalThis.__WG_SHOUT_PAYLOAD_V2__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
         private const string LegacyNewMountV3 = "ct(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;const r=n=>fetch(\"" + ResultEndpoint + "?code=\"+n,{cache:\"no-store\"}).catch(()=>{});try{const w=await fetch(\"" + Endpoint + "\",{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},same=Array.from({length:10},(_,i)=>String(p[i]??\"\")===String(w[i]??\"\")).every(Boolean);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...p,...w,title:p.title??w.title,key:p.key??w.key},v=await ft(x),X=v?.result?.error_code??-1;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V3__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
         private const string LegacyCurrentNewMountV3 = "dt(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;const r=n=>fetch(\"" + ResultEndpoint + "?code=\"+n,{cache:\"no-store\"}).catch(()=>{});try{const w=await fetch(\"" + Endpoint + "\",{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},same=Array.from({length:10},(_,i)=>String(p[i]??\"\")===String(w[i]??\"\")).every(Boolean);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...p,...w,title:p.title??w.title,key:p.key??w.key},v=await ft(x),X=v?.result?.error_code??-1;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V3__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
-        private const string NewMount = "ct(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;const r=n=>fetch(\"" + ResultEndpoint + "\"+n).catch(()=>{});try{const w=await fetch(\"" + Endpoint + "\",{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},q=p.shout_message?JSON.parse(Gt.decode(p.shout_message)):{},same=[0,1,2,3,4,5,6,7,8,9].every(i=>q[i]==w[i]);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...q,...w,title:q.title||w.title,key:q.key||w.key},v=await ft(x),X=v?.result?.error_code??-1;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V4__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
-        private const string CurrentNewMount = "dt(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;const r=n=>fetch(\"" + ResultEndpoint + "\"+n).catch(()=>{});try{const w=await fetch(\"" + Endpoint + "\",{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},q=p.shout_message?JSON.parse(Gt.decode(p.shout_message)):{},same=[0,1,2,3,4,5,6,7,8,9].every(i=>q[i]==w[i]);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...q,...w,title:q.title||w.title,key:q.key||w.key},v=await ft(x),X=v?.result?.error_code??-1;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V4__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
+        private const string NewMount = "ct(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;globalThis.__wgstPageId||(globalThis.__wgstPageId=Math.random().toString(36).slice(2));const page=globalThis.__wgstPageId;const r=n=>{const m=globalThis.__wgstMeta||{};fetch(\"" + ResultEndpoint + "\"+n+\"&operation=\"+encodeURIComponent(m.operationId||\"\")+\"&session=\"+encodeURIComponent(m.sessionId||\"\")+\"&page=\"+encodeURIComponent(page)+\"&version=\"+(m.contentVersion||\"\")+\"&hash=\"+encodeURIComponent(m.contentHash||\"\"),{cache:\"no-store\"}).catch(()=>{})};try{const w=await fetch(\"" + Endpoint + "?page=\"+encodeURIComponent(page),{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});const m=w.__wgst||{};delete w.__wgst;globalThis.__wgstMeta=m;await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},q=p.shout_message?JSON.parse(Gt.decode(p.shout_message)):{},same=[0,1,2,3,4,5,6,7,8,9].every(i=>q[i]==w[i]);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...q,...w,title:q.title||w.title,key:q.key||w.key};const v=await ft(x);let X=v?.result?.error_code??-1,after=await zt(),afterPayload=after&&typeof after===\"object\"?after:{};if(X===0&&afterPayload.shout_message){try{afterPayload=JSON.parse(Gt.decode(afterPayload.shout_message))}catch(e){afterPayload={}}}if(X===0&&!([0,1,2,3,4,5,6,7,8,9].every(i=>String(afterPayload[i]??\"\")===String(w[i]??\"\"))))X=-3;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V4__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
+        private const string CurrentNewMount = "dt(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;globalThis.__wgstBusy=1;globalThis.__wgstPageId||(globalThis.__wgstPageId=Math.random().toString(36).slice(2));const page=globalThis.__wgstPageId;const r=n=>{const m=globalThis.__wgstMeta||{};fetch(\"" + ResultEndpoint + "\"+n+\"&operation=\"+encodeURIComponent(m.operationId||\"\")+\"&session=\"+encodeURIComponent(m.sessionId||\"\")+\"&page=\"+encodeURIComponent(page)+\"&version=\"+(m.contentVersion||\"\")+\"&hash=\"+encodeURIComponent(m.contentHash||\"\"),{cache:\"no-store\"}).catch(()=>{})};try{const w=await fetch(\"" + Endpoint + "?page=\"+encodeURIComponent(page),{cache:\"no-store\"}).then(v=>{if(!v.ok)throw Error(v.status);return v.json()});const m=w.__wgst||{};delete w.__wgst;globalThis.__wgstMeta=m;await WgAuth();const b=await zt(),p=b&&typeof b===\"object\"?b:{},q=p.shout_message?JSON.parse(Gt.decode(p.shout_message)):{},same=[0,1,2,3,4,5,6,7,8,9].every(i=>q[i]==w[i]);if(same){r(-2);globalThis.__WG_SHOUT_FORCE_V1__=1;return}const x={...q,...w,title:q.title||w.title,key:q.key||w.key};const v=await ft(x);let X=v?.result?.error_code??-1,after=await zt(),afterPayload=after&&typeof after===\"object\"?after:{};if(X===0&&afterPayload.shout_message){try{afterPayload=JSON.parse(Gt.decode(afterPayload.shout_message))}catch(e){afterPayload={}}}if(X===0&&!([0,1,2,3,4,5,6,7,8,9].every(i=>String(afterPayload[i]??\"\")===String(w[i]??\"\"))))X=-3;r(X);globalThis.__WG_SHOUT_FORCE_V1__=X===0?1:0}catch(w){console.error(w);r(-1);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V4__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,10000),no(\"setting\"),U(),o()});";
+        private static readonly string StrongMount = BuildStrongMount("ct");
+        private static readonly string CurrentStrongMount = BuildStrongMount("dt");
+        private static readonly string LegacyStrongMountV4 = BuildLegacyStrongMount("ct");
+        private static readonly string LegacyCurrentStrongMountV4 = BuildLegacyStrongMount("dt");
+        private const string V675OldImport = "import{service as ve,tgp as it,loadjs as el,baseRequest as ut,report as tl}from\"@tencent/wegame-web-sdk\";";
+        private const string V675NewImport = "import{service as ve,tgp as it,cookie as WgCk,loadjs as el,baseRequest as ut,report as tl}from\"@tencent/wegame-web-sdk\";const WgAuth=()=>new Promise(a=>it.get({app:\"0\",cmd:\"m_get_client_info\",timeout:5e3,success(e){const d=e?.data,s=(k,v)=>WgCk.set(k,v,{path:\"/\",domain:document.domain});if(!d?.uin)return a(null);s(\"puin\",d.uin),s(\"pkey\",d.pkey),s(\"paid\",d.zone),s(\"tgp_id\",d.tgp_id),s(\"tgp_ticket\",d.tgp_ticket),a(d)},fail:()=>a(null)}));";
+        private const string V675OldRead = "Xe(()=>fs(),null,{})";
+        private const string V675NewRead = "Xe(async()=>{await WgAuth();return fs()},null,{})";
+        private const string V675OldSave = "H=()=>{const b={},L={title:d.value.title,key:d.value.key,...d.value.contents.reduce((V,ae,$e)=>({...V,[$e]:ae}),b)};In(L)}";
+        private const string V675NewSave = "H=async()=>{const b={},L={title:d.value.title,key:d.value.key,...d.value.contents.reduce((V,ae,$e)=>({...V,[$e]:ae}),b)};try{await WgAuth();const V=await In(L),ae=V?.result?.error_code;return Ut.info({description:ae===0?\"喊话已保存\":\"保存失败，错误码：\"+(ae??\"未知\")}),V}catch(V){Ut.info({description:\"保存失败，请重试\"})}}";
+        private const string V675OldMount = "je(()=>{er(\"setting\"),v(\"mounted\"),window.addEventListener(\"popstate\",F),window.addEventListener(\"hashchange\",F),y(),x()})";
+        private const string V675MountTail = "er(\"setting\"),v(\"mounted\"),window.addEventListener(\"popstate\",F),window.addEventListener(\"hashchange\",F),y(),x()})";
+        private const string LegacyMountTail = "no(\"setting\"),U(),o()});";
+        private const string V675OldUnmount = ",Xn(()=>{window.removeEventListener(\"popstate\",F)";
+        private const string V675NewUnmount = ",Xn(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst),window.removeEventListener(\"popstate\",F)";
+        private static readonly string V675StrongMount = BuildV675StrongMount();
+
+        private static string BuildV675StrongMount()
+        {
+            return "je(()=>{const s=async()=>{const g=globalThis,p=g.__wgstP||(g.__wgstP=(Math.random()+\"\").slice(2)),C={cache:\"no-store\"};let M,t=\"query\",z=0;const R=(n,u)=>{if(!M?.resultUrl)return;const P=typeof r==\"object\"&&r?.value!==void 0?+(r.value==1):\"\",A=typeof o==\"object\"?o?.value?.announce:void 0,N=A===void 0||A===100?\"\":+((A?.user??A)==1);fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+(P!==\"\"?\"&pure=\"+P:\"\")+(N!==\"\"?\"&ann=\"+N:\"\"),C).catch(()=>{})},start=Date.now(),tm=setTimeout(()=>{z=1;R(-4,1)}," + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + ");try{const a=await fetch(\"" + Endpoint + "?page=\"+p,C);if(a.status===423||a.status===409)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";const au=await WgAuth();if(z)return R(-4);if(au===null)throw t;t=\"read\";const b=await fs();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const q=b.shout_message?JSON.parse(On.decode(b.shout_message)):{};q.title===\"自定义\"&&delete q.title;const k=Object.keys(w).slice(0,10),eq=d=>k.every(i=>String(d[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-start>=" + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + "){z=1;return R(-4,1)}if(eq(q)){t=\"compare\";R(-2);return}const pl={...q,...w,title:q.title||w.title,key:q.key||w.key};t=\"save\";const res=await In(pl);let n=res?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await fs();if(!d||d.result?.error_code)throw t;d=d.shout_message?JSON.parse(On.decode(d.shout_message)):d;if(eq(d)){t=\"verified\";typeof m==\"function\"&&await m().catch(()=>{})}else n=-3}R(n)}catch(e){R(-1)}finally{clearTimeout(tm)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture) + ")," + V675MountTail;
+        }
+
+        private static string BuildStrongMount(string mount)
+        {
+            return mount + "(()=>{const s=async()=>{const g=globalThis;g.__wgstPageId||(g.__wgstPageId=Math.random().toString(36).slice(2));const p=g.__wgstPageId;let m,t=\"query\",z=0;const r=(n,tm)=>m&&m.resultUrl&&fetch(m.resultUrl+n+\"&stage=\"+t+(tm?\"&timeout=1\":\"\"),{cache:\"no-store\"}).catch(()=>{}),start=Date.now(),timer=setTimeout(()=>{z=1;r(-4,true)}," + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + ");try{const a=await fetch(\"" + Endpoint + "?page=\"+p,{cache:\"no-store\"});if(a.status===423||a.status===409)return;if(!a.ok)throw Error(a.status);const w=await a.json();m=w.__wgst||{};delete w.__wgst;if(z){r(-4);return}t=\"login\";const au=await WgAuth();if(z){r(-4);return}if(au===null)throw Error(\"auth\");t=\"read\";const b=await zt();if(z){r(-4);return}const ec=b?.result?.error_code;if(!b||(ec!==void 0&&ec!==0&&ec!==8000004))throw Error(\"read\");t=\"decode\";const q=b?.shout_message?JSON.parse(Gt.decode(b.shout_message)):{};if(q.title===\"自定义\")delete q.title;const k=Object.keys(w).slice(0,10),same=k.every(i=>String(q[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-start>=" + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + "){z=1;r(-4,true);return}if(same){t=\"compare\";r(-2);return}w.title=q.title||w.title;w.key=q.key||w.key;t=\"save\";const v=await ft(w);let n=v?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await zt();const dec=d?.result?.error_code;if(!d||(dec!==void 0&&dec!==0))throw Error(\"readback\");d=d?.shout_message?JSON.parse(Gt.decode(d.shout_message)):d||{};if(!k.every(i=>String(d[i]??\"\").trim()===String(w[i]??\"\").trim()))n=-3;else{t=\"verified\";typeof u==\"function\"&&await u().catch(()=>{})}}r(n)}catch(e){console.error(e);r(-1)}finally{clearTimeout(timer)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture) + ")," + LegacyMountTail;
+        }
+
+        private static string BuildLegacyStrongMount(string mount)
+        {
+            return mount + "(()=>{const s=async()=>{if(globalThis.__wgstBusy)return;if(globalThis.__wgstPausedUntil&&Date.now()<globalThis.__wgstPausedUntil)return;globalThis.__wgstBusy=1;globalThis.__wgstPageId||(globalThis.__wgstPageId=Math.random().toString(36).slice(2));const page=globalThis.__wgstPageId,r=(n,t,u,l)=>{const m=globalThis.__wgstMeta||{};fetch(\"" + ResultEndpoint + "\"+n+\"&operation=\"+encodeURIComponent(m.operationId||\"\")+\"&session=\"+encodeURIComponent(m.sessionId||\"\")+\"&page=\"+encodeURIComponent(page)+\"&version=\"+(m.contentVersion||\"\")+\"&hash=\"+encodeURIComponent(m.contentHash||\"\")+\"&stage=\"+(t||\"unknown\")+(u?\"&timeout=1\":\"\")+(l?\"&late=1\":\"\"),{cache:\"no-store\"}).catch(()=>{})};let t=\"query\",z=false;const timeout=setTimeout(()=>{z=true;globalThis.__WG_SHOUT_FORCE_V1__=0;r(-4,t,true)}," + PageOperationTimeoutMilliseconds + ");try{const response=await fetch(\"" + Endpoint + "?page=\"+encodeURIComponent(page),{cache:\"no-store\"});if(response.status===423){globalThis.__wgstPausedUntil=Date.now()+" + PagePollIntervalMilliseconds + ";return}if(!response.ok)throw Error(response.status);const w=await response.json();if(z){r(-4,t,false,true);return}const m=w.__wgst||{};delete w.__wgst;globalThis.__wgstMeta=m;t=\"login\";await WgAuth();if(z){r(-4,t,false,true);return}t=\"read\";const b=await zt();if(z){r(-4,t,false,true);return}const p=b&&typeof b===\"object\"?b:{};t=\"decode\";const q=p.shout_message?JSON.parse(Gt.decode(p.shout_message)):{},same=[0,1,2,3,4,5,6,7,8,9].every(i=>q[i]==w[i]);if(same){r(-2,\"compare\");globalThis.__WG_SHOUT_FORCE_V1__=z?0:1;return}const x={...q,...w,title:q.title||w.title,key:q.key||w.key};t=\"save\";const v=await ft(x);let X=v?.result?.error_code??-1;if(X===0){t=\"readback\";let after=await zt(),afterPayload=after&&typeof after===\"object\"?after:{};if(afterPayload.shout_message){try{afterPayload=JSON.parse(Gt.decode(afterPayload.shout_message))}catch(e){afterPayload={}}}if(!([0,1,2,3,4,5,6,7,8,9].every(i=>String(afterPayload[i]??\"\")===String(w[i]??\"\"))))X=-3}r(X,X===0?\"verified\":t,false,z);globalThis.__WG_SHOUT_FORCE_V1__=z?0:X===0?1:0}catch(w){console.error(w);r(-1,t,false,z);globalThis.__WG_SHOUT_FORCE_V1__=0}finally{clearTimeout(timeout);globalThis.__wgstBusy=0}};globalThis.__WG_SHOUT_PAYLOAD_V4__=1,globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds + "),no(\"setting\"),U(),o()});";
+        }
 
         private sealed class CacheScanDiagnostics
         {
@@ -57,6 +90,8 @@ namespace WeGameShoutTool
             public int SettingPageCount;
             public int SaveInterfaceCount;
             public int LockedFileCount;
+            public int LegacySingleBundlePageCount;
+            public int SplitV675PageCount;
             public DateTime NewestSettingPageFileWriteTime;
         }
 
@@ -70,6 +105,68 @@ namespace WeGameShoutTool
             if (IsFullyPatched(source))
             {
                 return source;
+            }
+
+            bool looksCompatibleV675 = (source.Contains(V675OldImport) || source.Contains("cookie as WgCk"))
+                && (source.Contains(V675OldRead) || source.Contains(V675NewRead))
+                && (source.Contains("Ls=!1") || source.Contains("Ls=!0"))
+                && source.Contains("On.decode(")
+                && (source.Contains(V675OldSave) || source.Contains(V675NewSave))
+                && source.Contains(V675MountTail);
+            if (looksCompatibleV675)
+            {
+                string v675Result = source;
+                if (!v675Result.Contains(V675NewImport))
+                {
+                    if (v675Result.Contains(V675OldImport))
+                    {
+                        v675Result = ReplaceExactlyOnce(v675Result, V675OldImport, V675NewImport, "新版登录初始化导入");
+                    }
+                    else
+                    {
+                        v675Result = TryUpgradeV675ImportBlock(v675Result);
+                    }
+                }
+                if (!v675Result.Contains(V675NewRead))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, V675OldRead, V675NewRead, "新版读取前登录初始化");
+                }
+                if (v675Result.Contains("Ls=!1"))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, "Ls=!1", "Ls=!0", "新版自定义按钮");
+                }
+                if (v675Result.Contains("l=b=>!0"))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, "l=b=>!0", "l=b=>f.value[b]", "新版输入模式");
+                }
+                if (v675Result.Contains("if(b===Be){") && !v675Result.Contains("if(!1&&b===Be){"))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, "if(b===Be){", "if(!1&&b===Be){", "新版自定义方案保留");
+                }
+                if (!v675Result.Contains(V675NewSave))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, V675OldSave, V675NewSave, "新版保存反馈");
+                }
+                if (!v675Result.Contains(V675StrongMount))
+                {
+                    if (v675Result.Contains(V675OldMount))
+                    {
+                        v675Result = ReplaceExactlyOnce(v675Result, V675OldMount, V675StrongMount, "新版强力覆盖同步");
+                    }
+                    else
+                    {
+                        v675Result = ReplaceStructuredMountBlock(v675Result, "je(()=>{", V675MountTail, V675StrongMount, "升级新版强力覆盖同步");
+                    }
+                }
+                if (v675Result.Contains(V675OldUnmount) && !v675Result.Contains(V675NewUnmount))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, V675OldUnmount, V675NewUnmount, "新版卸载清理定时器");
+                }
+                if (!IsFullyPatched(v675Result))
+                {
+                    throw new InvalidOperationException("补丁结果未通过完整性检查，已停止修改。");
+                }
+                return v675Result;
             }
 
             bool looksCompatible = source.Contains("_plugin-vue_export-helper")
@@ -100,7 +197,11 @@ namespace WeGameShoutTool
             {
                 result = ReplaceExactlyOnce(result, "e=p=>!0", "e=p=>A.value[p]", "输入模式");
             }
-            if (!result.Contains(NewSave))
+            if (result.Contains("if(p===he){") && !result.Contains("if(!1&&p===he){"))
+            {
+                result = ReplaceExactlyOnce(result, "if(p===he){", "if(!1&&p===he){", "自定义方案保留");
+            }
+            if (!result.Contains(NewSave) && !result.Contains(CurrentNewSave))
             {
                 if (result.Contains(OldSave))
                 {
@@ -113,39 +214,58 @@ namespace WeGameShoutTool
             }
             if (result.Contains(LegacyNewMountV3))
             {
-                result = ReplaceExactlyOnce(result, LegacyNewMountV3, NewMount, "升级 V6.22 强力覆盖同步");
+                result = ReplaceExactlyOnce(result, LegacyNewMountV3, StrongMount, "升级 V6.22 强力覆盖同步");
             }
             else if (result.Contains(LegacyCurrentNewMountV3))
             {
-                result = ReplaceExactlyOnce(result, LegacyCurrentNewMountV3, CurrentNewMount, "升级 V6.22 当前版强力覆盖同步");
+                result = ReplaceExactlyOnce(result, LegacyCurrentNewMountV3, CurrentStrongMount, "升级 V6.22 当前版强力覆盖同步");
             }
             else if (result.Contains(V2NewMount))
             {
-                result = ReplaceExactlyOnce(result, V2NewMount, NewMount, "升级 V6.17 强力覆盖同步");
+                result = ReplaceExactlyOnce(result, V2NewMount, StrongMount, "升级 V6.17 强力覆盖同步");
             }
             else if (result.Contains(V2CurrentNewMount))
             {
-                result = ReplaceExactlyOnce(result, V2CurrentNewMount, CurrentNewMount, "升级 V6.17 当前版强力覆盖同步");
+                result = ReplaceExactlyOnce(result, V2CurrentNewMount, CurrentStrongMount, "升级 V6.17 当前版强力覆盖同步");
             }
             else if (result.Contains(LegacyMount))
             {
-                result = ReplaceExactlyOnce(result, LegacyMount, NewMount, "强力覆盖同步");
+                result = ReplaceExactlyOnce(result, LegacyMount, StrongMount, "强力覆盖同步");
             }
             else if (result.Contains(LegacyOldMount))
             {
-                result = ReplaceExactlyOnce(result, LegacyOldMount, NewMount, "升级旧版强力覆盖同步");
+                result = ReplaceExactlyOnce(result, LegacyOldMount, StrongMount, "升级旧版强力覆盖同步");
             }
             else if (result.Contains(CurrentMount))
             {
-                result = ReplaceExactlyOnce(result, CurrentMount, CurrentNewMount, "当前版强力覆盖同步");
+                result = ReplaceExactlyOnce(result, CurrentMount, CurrentStrongMount, "当前版强力覆盖同步");
             }
             else if (result.Contains(LegacyOldCurrentMount))
             {
-                result = ReplaceExactlyOnce(result, LegacyOldCurrentMount, CurrentNewMount, "升级当前版强力覆盖同步");
+                result = ReplaceExactlyOnce(result, LegacyOldCurrentMount, CurrentStrongMount, "升级当前版强力覆盖同步");
+            }
+            else if (result.Contains(LegacyStrongMountV4))
+            {
+                result = ReplaceExactlyOnce(result, LegacyStrongMountV4, StrongMount, "升级 V4 页面同步超时检查");
+            }
+            else if (result.Contains(LegacyCurrentStrongMountV4))
+            {
+                result = ReplaceExactlyOnce(result, LegacyCurrentStrongMountV4, CurrentStrongMount, "升级当前版 V4 页面同步超时检查");
             }
             else if (!result.Contains(Endpoint))
             {
-                result = ReplaceExactlyOnce(result, OldMount, NewMount, "本地同步入口");
+                result = ReplaceExactlyOnce(result, OldMount, StrongMount, "本地同步入口");
+            }
+            else if (!result.Contains(StrongMount) && !result.Contains(CurrentStrongMount))
+            {
+                if (result.Contains("dt(()=>{") && result.Contains(LegacyMountTail))
+                {
+                    result = ReplaceStructuredMountBlock(result, "dt(()=>{", LegacyMountTail, CurrentStrongMount, "结构化升级当前版强力覆盖同步");
+                }
+                else if (result.Contains("ct(()=>{") && result.Contains(LegacyMountTail))
+                {
+                    result = ReplaceStructuredMountBlock(result, "ct(()=>{", LegacyMountTail, StrongMount, "结构化升级旧版强力覆盖同步");
+                }
             }
 
             if (!IsFullyPatched(result))
@@ -153,6 +273,43 @@ namespace WeGameShoutTool
                 throw new InvalidOperationException("补丁结果未通过完整性检查，已停止修改。");
             }
             return result;
+        }
+
+        private static string TryUpgradeV675ImportBlock(string source)
+        {
+            const string sdkImportPrefix = "import{service as ve,tgp as it,cookie as WgCk,loadjs as el,baseRequest as ut,report as tl}from\"@tencent/wegame-web-sdk\";const WgAuth=()=>new Promise(";
+            const string sdkImportEnd = "fail(){a(null)}})});";
+            int start = source.IndexOf(sdkImportPrefix, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                throw new InvalidOperationException("新版登录初始化导入的版本特征不是唯一匹配，已停止修改。");
+            }
+            int end = source.IndexOf(sdkImportEnd, start, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                throw new InvalidOperationException("新版登录初始化导入的结尾特征不完整，已停止修改。");
+            }
+            return source.Substring(0, start) + V675NewImport + source.Substring(end + sdkImportEnd.Length);
+        }
+
+        private static string ReplaceStructuredMountBlock(string source, string mountStartPrefix, string mountTail, string replacement, string label)
+        {
+            int tailIndex = source.IndexOf(mountTail, StringComparison.Ordinal);
+            if (tailIndex < 0 || source.IndexOf(mountTail, tailIndex + mountTail.Length, StringComparison.Ordinal) >= 0)
+            {
+                throw new InvalidOperationException(label + "的挂载尾部特征不是唯一匹配，已停止修改。");
+            }
+            int startIndex = source.LastIndexOf(mountStartPrefix, tailIndex, StringComparison.Ordinal);
+            if (startIndex < 0)
+            {
+                throw new InvalidOperationException(label + "的挂载起始特征未找到，已停止修改。");
+            }
+            string existingBlock = source.Substring(startIndex, (tailIndex + mountTail.Length) - startIndex);
+            if (!existingBlock.Contains(Endpoint) && existingBlock != (mountStartPrefix + mountTail))
+            {
+                throw new InvalidOperationException(label + "的挂载范围不匹配已知结构，已停止修改。");
+            }
+            return source.Substring(0, startIndex) + replacement + source.Substring(tailIndex + mountTail.Length);
         }
 
         public static string ValidatePhrasesForTesting(string[] phrases)
@@ -213,7 +370,7 @@ namespace WeGameShoutTool
             }
 
             StringBuilder json = new StringBuilder();
-            json.Append("{\"title\":\"自定义\",\"key\":1");
+            json.Append("{\"title\":\"通用告警\",\"key\":1");
             for (int i = 0; i < phrases.Length; i++)
             {
                 json.Append(",\"");
@@ -266,22 +423,17 @@ namespace WeGameShoutTool
             return result;
         }
 
-        public static void SavePhrasesFileForTesting(string path, string[] phrases)
+        public static PhrasePersistenceResult SavePhrasesFileForTesting(string path, string[] phrases)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                throw new ArgumentException("保存路径不能为空。", "path");
+                return PhrasePersistenceResult.Failure(path, new ArgumentException("保存路径不能为空。", "path"));
             }
             if (phrases == null || phrases.Length != 10)
             {
-                throw new InvalidOperationException("必须正好提供 10 条喊话才能保存。 ");
+                return PhrasePersistenceResult.Failure(path, new InvalidOperationException("必须正好提供 10 条喊话才能保存。 "));
             }
-            string directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-            File.WriteAllLines(path, phrases, new UTF8Encoding(false));
+            return PhrasePlanStore.TrySaveDraft(path, phrases);
         }
 
         public static string ApplyAudienceForTesting(string phrase, bool allAudience)
@@ -381,6 +533,98 @@ namespace WeGameShoutTool
             return ApplyToCurrentWeGameCore(verifiedWeGameExecutablePath, report, progress);
         }
 
+        public static CacheInspectionResult InspectCurrentWeGame(string verifiedWeGameExecutablePath, Action<string> report)
+        {
+            CacheInspectionResult result = new CacheInspectionResult
+            {
+                Message = "尚未完成检查。",
+                PageResourceId = "未知",
+                PatchVersion = "未知"
+            };
+            try
+            {
+                WeGameStatus detected = string.IsNullOrWhiteSpace(verifiedWeGameExecutablePath)
+                    ? WeGameDetector.Detect()
+                    : WeGameDetector.DetectFromExecutablePath(verifiedWeGameExecutablePath);
+                result.WeGame = detected;
+                int compatibility = ToolCompatibility.Evaluate(detected);
+                result.CompatibilityKnown = compatibility == 1;
+                if (compatibility != 1)
+                {
+                    result.Message = compatibility < 0
+                        ? ToolCompatibility.BuildAlertMessage(detected)
+                        : "无法确认 WeGame 或 WeGame 助手版本，已停止修改。";
+                    return result;
+                }
+
+                string weGameRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tencent", "WeGame");
+                if (!Directory.Exists(weGameRoot))
+                {
+                    result.Message = "没有找到 WeGame 用户缓存目录：" + weGameRoot;
+                    return result;
+                }
+
+                CacheScanDiagnostics scan = new CacheScanDiagnostics();
+                bool requireSplitV675 = ToolCompatibility.RequiresSplitSettingPage(detected.Version);
+                List<CacheCandidate> candidates = FilterCandidatesByGeneration(FindCandidates(weGameRoot, report, scan), requireSplitV675);
+                result.CandidateCount = candidates.Count;
+                if (candidates.Count == 0)
+                {
+                    result.Message = requireSplitV675 && scan.LegacySingleBundlePageCount > 0 && scan.SplitV675PageCount == 0
+                        ? BuildLegacyOnlyCacheOnModernWeGameReport(detected.Version, scan)
+                        : BuildNoCompatibleCacheReport(scan);
+                    return result;
+                }
+                DateTime relevantNewestWrite = requireSplitV675
+                    ? candidates.Max(c => c.FileWriteTime)
+                    : scan.NewestSettingPageFileWriteTime;
+                int selectedIndex = SelectCurrentCacheCandidateIndexForTesting(
+                    candidates.Select(c => c.FileWriteTime).ToArray(),
+                    relevantNewestWrite);
+                if (selectedIndex < 0)
+                {
+                    result.Message = BuildStaleCacheReport(candidates.Count, scan.NewestSettingPageFileWriteTime);
+                    return result;
+                }
+
+                CacheCandidate selected = candidates[selectedIndex];
+                result.Completed = true;
+                result.CandidateFound = true;
+                result.CandidatePath = selected.Path;
+                result.CandidateWriteTimeUtc = selected.FileWriteTime;
+                result.PatchPresent = IsFullyPatched(selected.Source);
+                result.PatchVersion = result.PatchPresent ? "协议V4" : "缺失";
+                result.PageResourceId = ComputeSourceSha256(selected.Source);
+                result.Message = result.PatchPresent
+                    ? "已找到当前喊话设置页，补丁特征完整。"
+                    : "已找到当前喊话设置页，但未发现兼容补丁。";
+                if (report != null)
+                {
+                    report("只读检查完成：当前缓存=" + selected.Path + "，补丁=" + result.PatchVersion + "。 ");
+                }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Message = "只读检查失败：" + ex.Message;
+                return result;
+            }
+        }
+
+        private static string ComputeSourceSha256(string source)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(source ?? string.Empty));
+                StringBuilder result = new StringBuilder(digest.Length * 2);
+                for (int i = 0; i < digest.Length; i++)
+                {
+                    result.Append(digest[i].ToString("x2", CultureInfo.InvariantCulture));
+                }
+                return result.ToString();
+            }
+        }
+
         private static string ApplyToCurrentWeGameCore(string verifiedWeGameExecutablePath, Action<string> report, Action<int, string> progress)
         {
             ReportProgress(progress, 5, "检查 WeGame 运行状态");
@@ -388,6 +632,7 @@ namespace WeGameShoutTool
             {
                 throw new InvalidOperationException("请先从系统托盘彻底退出 WeGame，再点击应用。工具本身可以继续保持运行。");
             }
+            WeGameProcessController.EnsureRuntimeProcessesIdle();
 
             ReportProgress(progress, 10, "定位 WeGame 版本");
             WeGameStatus detected;
@@ -427,81 +672,120 @@ namespace WeGameShoutTool
 
             ReportProgress(progress, 20, "扫描 WeGame 缓存");
             CacheScanDiagnostics scan = new CacheScanDiagnostics();
-            List<CacheCandidate> candidates = FindCandidates(weGameRoot, report, scan);
+            bool requireSplitV675 = ToolCompatibility.RequiresSplitSettingPage(detected.Version);
+            List<CacheCandidate> candidates = FilterCandidatesByGeneration(FindCandidates(weGameRoot, report, scan), requireSplitV675);
             if (report != null)
             {
-                report("缓存扫描完成：兼容候选=" + candidates.Count.ToString(CultureInfo.InvariantCulture)
+                report("缓存扫描完成：当前代兼容候选=" + candidates.Count.ToString(CultureInfo.InvariantCulture)
                     + "，可读取页面文件=" + scan.ReadableGzipFileCount.ToString(CultureInfo.InvariantCulture)
+                    + "，新版页面数=" + scan.SplitV675PageCount.ToString(CultureInfo.InvariantCulture)
+                    + "，旧版页面数=" + scan.LegacySingleBundlePageCount.ToString(CultureInfo.InvariantCulture)
                     + "，最新喊话设置页文件时间=" + (scan.NewestSettingPageFileWriteTime == DateTime.MinValue
                         ? "未发现"
                         : scan.NewestSettingPageFileWriteTime.ToString("O", CultureInfo.InvariantCulture)) + "。");
             }
             if (candidates.Count == 0)
             {
-                throw new CompatibilityDiagnosisException(BuildNoCompatibleCacheReport(scan));
+                string diagnosis = requireSplitV675 && scan.LegacySingleBundlePageCount > 0 && scan.SplitV675PageCount == 0
+                    ? BuildLegacyOnlyCacheOnModernWeGameReport(detected.Version, scan)
+                    : BuildNoCompatibleCacheReport(scan);
+                throw new CompatibilityDiagnosisException(diagnosis);
             }
 
+            DateTime relevantNewestWrite = requireSplitV675
+                ? candidates.Max(c => c.FileWriteTime)
+                : scan.NewestSettingPageFileWriteTime;
             int selectedIndex = SelectCurrentCacheCandidateIndexForTesting(
                 candidates.Select(c => c.FileWriteTime).ToArray(),
-                scan.NewestSettingPageFileWriteTime);
+                relevantNewestWrite);
             if (selectedIndex < 0)
             {
-                throw new CompatibilityDiagnosisException(BuildStaleCacheReport(candidates.Count, scan.NewestSettingPageFileWriteTime));
+                throw new CompatibilityDiagnosisException(BuildStaleCacheReport(candidates.Count, relevantNewestWrite));
             }
 
-            CacheCandidate selected = candidates[selectedIndex];
-            report("选中当前缓存：" + selected.Path);
+            List<CacheCandidate> targetsToPatch = SelectLatestCandidatesPerCacheDirectory(candidates, selectedIndex);
+            CacheCandidate primarySelected = candidates[selectedIndex];
+            report("选中当前主缓存：" + primarySelected.Path + (targetsToPatch.Count > 1 ? "（共 " + targetsToPatch.Count + " 个活跃缓存目录将同步更新）" : string.Empty));
             ReportProgress(progress, 35, "生成补丁");
 
-            string patched = PatchSourceForTesting(selected.Source);
-            if (patched == selected.Source && IsFullyPatched(selected.Source))
-            {
-                report("当前缓存已经包含工具同步补丁，无需重复写入。");
-                ReportProgress(progress, 100, "当前版本已经应用");
-                return selected.Path;
-            }
-
             string sevenZip = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "7z.exe");
-            if (!File.Exists(sevenZip))
+            bool anyWritten = false;
+            foreach (CacheCandidate target in targetsToPatch)
             {
-                throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe。", sevenZip);
-            }
-
-            string runDirectory = Path.Combine(Path.GetTempPath(), "WeGameShoutTool", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(runDirectory);
-            ReportProgress(progress, 55, "压缩并匹配缓存长度");
-            string candidateGzip = BuildExactLengthGzip(patched, new FileInfo(selected.Path).Length, sevenZip, runDirectory, report);
-            VerifyGzip(candidateGzip, true);
-            ReportProgress(progress, 70, "压缩验证通过");
-
-            string backup = selected.Path + ".before-wegame-shout-tool-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".bak";
-            if (File.Exists(backup))
-            {
-                backup = selected.Path + ".before-wegame-shout-tool-" + Guid.NewGuid().ToString("N") + ".bak";
-            }
-
-            File.Copy(selected.Path, backup, false);
-            report("已备份：" + backup);
-            ReportProgress(progress, 82, "原缓存已备份");
-            try
-            {
-                ReportProgress(progress, 90, "写入并验证");
-                File.Copy(candidateGzip, selected.Path, true);
-                string actual = ReadGzipText(selected.Path);
-                if (!IsFullyPatched(actual) || new FileInfo(selected.Path).Length != new FileInfo(backup).Length)
+                string patched = PatchSourceForTesting(target.Source);
+                if (patched == target.Source && IsFullyPatched(target.Source))
                 {
-                    throw new InvalidDataException("写入后的缓存没有通过完整性检查。");
+                    report("缓存已包含最新工具同步补丁，无需重复写入：" + target.Path);
+                    continue;
+                }
+                if (!File.Exists(sevenZip))
+                {
+                    throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe。", sevenZip);
+                }
+
+                WeGameProcessController.WaitForFileWritable(target.Path, 2000);
+                string runDirectory = Path.Combine(Path.GetTempPath(), "WeGameShoutTool", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(runDirectory);
+                try
+                {
+                    ReportProgress(progress, 55, "压缩并匹配缓存长度");
+                    string candidateGzip = BuildExactLengthGzip(patched, new FileInfo(target.Path).Length, sevenZip, runDirectory, report);
+                    VerifyGzip(candidateGzip, true);
+                    ReportProgress(progress, 70, "压缩验证通过");
+
+                    string backup = BuildExternalCacheBackupPath(target.Path);
+                    string expectedOriginalHash = CacheRecovery.ComputeSha256(target.Path);
+                    report("准备备份并写入：" + target.Path);
+                    ReportProgress(progress, 82, "准备备份原缓存");
+                    ReportProgress(progress, 90, "写入并回读验证");
+                    WeGameProcessController.EnsureRuntimeProcessesIdle();
+                    CacheRecoveryResult recovery = CacheRecovery.ReplaceWithVerification(
+                        target.Path,
+                        candidateGzip,
+                        backup,
+                        expectedOriginalHash,
+                        true,
+                        delegate(string path)
+                        {
+                            string actual = ReadGzipText(path);
+                            return IsFullyPatched(actual) && new FileInfo(path).Length == new FileInfo(backup).Length;
+                        });
+                    if (recovery.Outcome != CacheRecoveryOutcome.WrittenAndVerified)
+                    {
+                        report("缓存写入结果：" + recovery.Outcome + "，目标=" + target.Path + "，备份=" + backup
+                            + "，原始错误=" + (recovery.OriginalError ?? "无")
+                            + "，恢复错误=" + (recovery.RecoveryError ?? "无") + "。");
+                        throw new CacheRecoveryException(recovery);
+                    }
+                    anyWritten = true;
+                    report("已备份至工具目录：" + backup);
+                    PruneOldCacheBackups(Path.GetDirectoryName(backup), 10);
+                }
+                finally
+                {
+                    try
+                    {
+                        if (Directory.Exists(runDirectory))
+                        {
+                            Directory.Delete(runDirectory, true);
+                        }
+                    }
+                    catch
+                    {
+                    }
                 }
             }
-            catch
+
+            if (!anyWritten)
             {
-                File.Copy(backup, selected.Path, true);
-                throw;
+                report("当前活跃缓存均已包含最新同步补丁，无需重复写入。");
+                ReportProgress(progress, 100, "当前版本已经应用");
+                return primarySelected.Path;
             }
 
             report("应用完成。缓存长度和补丁特征验证通过。");
             ReportProgress(progress, 100, "应用完成");
-            return selected.Path;
+            return primarySelected.Path;
         }
 
         public static int SelectCurrentCacheCandidateIndexForTesting(
@@ -529,9 +813,25 @@ namespace WeGameShoutTool
             return selectedIndex;
         }
 
+        private sealed class CachedScanEntry
+        {
+            public long Length;
+            public DateTime LastWriteUtc;
+            public bool IsReadableGzip;
+            public bool IsSettingPage;
+            public bool IsSplitV675;
+            public bool HasSaveInterface;
+            public string Source;
+        }
+
+        private static readonly object ScanCacheLock = new object();
+        private static readonly Dictionary<string, CachedScanEntry> ScanMemo = new Dictionary<string, CachedScanEntry>(StringComparer.OrdinalIgnoreCase);
+
         private static List<CacheCandidate> FindCandidates(string root, Action<string> report, CacheScanDiagnostics scan)
         {
             List<CacheCandidate> result = new List<CacheCandidate>();
+            List<string> filePaths = new List<string>();
+            List<string> fileDirs = new List<string>();
             foreach (string qbcore in Directory.GetDirectories(root, "qbcore*", SearchOption.TopDirectoryOnly))
             {
                 string cacheRoot = Path.Combine(qbcore, "cache");
@@ -554,53 +854,126 @@ namespace WeGameShoutTool
                         {
                             continue;
                         }
-                        FileInfo info = new FileInfo(file);
-                        if (info.Length < 1024 || info.Length > 10 * 1024 * 1024 || !HasGzipHeader(file))
+                        filePaths.Add(file);
+                        fileDirs.Add(data);
+                    }
+                }
+            }
+
+            object aggLock = new object();
+            int maxParallel = Math.Max(1, Math.Min(4, Environment.ProcessorCount));
+            System.Threading.Tasks.Parallel.For(
+                0,
+                filePaths.Count,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = maxParallel },
+                delegate(int idx)
+                {
+                    string file = filePaths[idx];
+                    string data = fileDirs[idx];
+                    FileInfo info;
+                    try
+                    {
+                        info = new FileInfo(file);
+                        if (!info.Exists || info.Length < 1024 || info.Length > 10 * 1024 * 1024)
                         {
-                            continue;
+                            return;
                         }
+                    }
+                    catch (IOException)
+                    {
+                        lock (aggLock) { scan.LockedFileCount++; }
+                        return;
+                    }
+
+                    long len = info.Length;
+                    DateTime mtime = info.LastWriteTimeUtc;
+                    CachedScanEntry entry = null;
+                    lock (ScanCacheLock)
+                    {
+                        CachedScanEntry cached;
+                        if (ScanMemo.TryGetValue(file, out cached) && cached.Length == len && cached.LastWriteUtc == mtime)
+                        {
+                            entry = cached;
+                        }
+                    }
+
+                    if (entry == null)
+                    {
                         try
                         {
+                            if (!HasGzipHeader(file))
+                            {
+                                lock (ScanCacheLock)
+                                {
+                                    ScanMemo[file] = new CachedScanEntry { Length = len, LastWriteUtc = mtime, IsReadableGzip = false };
+                                }
+                                return;
+                            }
                             string source = ReadGzipText(file);
-                            scan.ReadableGzipFileCount++;
                             bool isSettingPage = IsSettingPageSource(source);
+                            bool isSplitV675 = source.Contains(V675OldSave) || source.Contains(V675NewSave);
                             bool hasSaveInterface = source.Contains(OldSave)
                                 || source.Contains(NewSave)
                                 || source.Contains(CurrentOldSave)
-                                || source.Contains(CurrentNewSave);
-                            if (isSettingPage)
+                                || source.Contains(CurrentNewSave)
+                                || isSplitV675;
+                            entry = new CachedScanEntry
                             {
-                                scan.SettingPageCount++;
-                                if (info.LastWriteTimeUtc > scan.NewestSettingPageFileWriteTime)
-                                {
-                                    scan.NewestSettingPageFileWriteTime = info.LastWriteTimeUtc;
-                                }
-                            }
-                            if (hasSaveInterface)
+                                Length = len,
+                                LastWriteUtc = mtime,
+                                IsReadableGzip = true,
+                                IsSettingPage = isSettingPage,
+                                IsSplitV675 = isSplitV675,
+                                HasSaveInterface = hasSaveInterface,
+                                // Only retain full JS source in memo for relevant setting pages to keep memory tiny
+                                Source = (isSettingPage && hasSaveInterface) ? source : null
+                            };
+                            lock (ScanCacheLock)
                             {
-                                scan.SaveInterfaceCount++;
-                            }
-                            if (isSettingPage && hasSaveInterface)
-                            {
-                                result.Add(new CacheCandidate
-                                {
-                                    Path = file,
-                                    Source = source,
-                                    FileWriteTime = info.LastWriteTimeUtc
-                                });
-                                report("发现兼容缓存：" + file);
+                                if (ScanMemo.Count > 2048) ScanMemo.Clear();
+                                ScanMemo[file] = entry;
                             }
                         }
                         catch (InvalidDataException)
                         {
+                            return;
                         }
                         catch (IOException)
                         {
-                            scan.LockedFileCount++;
+                            lock (aggLock) { scan.LockedFileCount++; }
+                            return;
                         }
                     }
-                }
-            }
+
+                    if (!entry.IsReadableGzip) return;
+
+                    lock (aggLock)
+                    {
+                        scan.ReadableGzipFileCount++;
+                        if (entry.IsSettingPage)
+                        {
+                            scan.SettingPageCount++;
+                            if (entry.IsSplitV675) scan.SplitV675PageCount++;
+                            else scan.LegacySingleBundlePageCount++;
+                            if (mtime > scan.NewestSettingPageFileWriteTime) scan.NewestSettingPageFileWriteTime = mtime;
+                        }
+                        if (entry.HasSaveInterface) scan.SaveInterfaceCount++;
+                        if (entry.IsSettingPage && entry.HasSaveInterface)
+                        {
+                            result.Add(new CacheCandidate
+                            {
+                                Path = file,
+                                CacheDirectory = data,
+                                IsSplitV675 = entry.IsSplitV675,
+                                Source = entry.Source ?? ReadGzipText(file),
+                                FileWriteTime = mtime
+                            });
+                            report("发现兼容缓存：" + file);
+                        }
+                    }
+                });
+
+            result.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
             return result;
         }
 
@@ -627,6 +1000,104 @@ namespace WeGameShoutTool
             CacheScanDiagnostics scan = new CacheScanDiagnostics();
             FindCandidates(root, delegate(string message) { }, scan);
             return scan.NewestSettingPageFileWriteTime;
+        }
+
+        private static List<CacheCandidate> FilterCandidatesByGeneration(List<CacheCandidate> all, bool requireSplitV675)
+        {
+            if (all == null || !requireSplitV675)
+            {
+                return all ?? new List<CacheCandidate>();
+            }
+            return all.Where(c => c.IsSplitV675).ToList();
+        }
+
+        private static List<CacheCandidate> SelectLatestCandidatesPerCacheDirectory(List<CacheCandidate> candidates, int primaryIndex)
+        {
+            List<CacheCandidate> selected = new List<CacheCandidate>();
+            if (candidates == null || primaryIndex < 0 || primaryIndex >= candidates.Count)
+            {
+                return selected;
+            }
+            CacheCandidate primary = candidates[primaryIndex];
+            selected.Add(primary);
+            foreach (IGrouping<string, CacheCandidate> group in candidates.GroupBy(c => c.CacheDirectory ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            {
+                CacheCandidate newestInDir = group.OrderByDescending(c => c.FileWriteTime).First();
+                if (!string.Equals(newestInDir.Path, primary.Path, StringComparison.OrdinalIgnoreCase)
+                    && newestInDir.IsSplitV675 == primary.IsSplitV675)
+                {
+                    selected.Add(newestInDir);
+                }
+            }
+            return selected;
+        }
+
+        private static string BuildExternalCacheBackupPath(string targetCacheFilePath)
+        {
+            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string backupRoot = Path.Combine(GetToolDirectoryForTesting(documents), "cache-backups");
+            Directory.CreateDirectory(backupRoot);
+            string browserDirName = "cache";
+            try
+            {
+                DirectoryInfo cacheDataDir = Directory.GetParent(targetCacheFilePath);
+                DirectoryInfo cacheDir = cacheDataDir == null ? null : cacheDataDir.Parent;
+                DirectoryInfo browserDir = cacheDir == null ? null : cacheDir.Parent;
+                if (browserDir != null && !string.IsNullOrWhiteSpace(browserDir.Name))
+                {
+                    browserDirName = browserDir.Name;
+                }
+            }
+            catch
+            {
+            }
+            string fileName = Path.GetFileName(targetCacheFilePath);
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            string backupPath = Path.Combine(backupRoot, browserDirName + "_" + fileName + "_" + stamp + ".bak");
+            if (File.Exists(backupPath))
+            {
+                backupPath = Path.Combine(backupRoot, browserDirName + "_" + fileName + "_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".bak");
+            }
+            return backupPath;
+        }
+
+        private static void PruneOldCacheBackups(string backupDirectory, int keepLatestCount)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(backupDirectory) || !Directory.Exists(backupDirectory))
+                {
+                    return;
+                }
+                FileInfo[] backups = new DirectoryInfo(backupDirectory)
+                    .GetFiles("*.bak", SearchOption.TopDirectoryOnly)
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .ToArray();
+                for (int i = Math.Max(1, keepLatestCount); i < backups.Length; i++)
+                {
+                    try
+                    {
+                        backups[i].Delete();
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static string BuildLegacyOnlyCacheOnModernWeGameReport(string weGameVersion, CacheScanDiagnostics scan)
+        {
+            return "本次没有修改 WeGame 缓存。\r\n\r\n"
+                + "直接原因：当前客户端为新版 WeGame（" + (weGameVersion ?? "6.7+") + "），磁盘中仅发现旧版遗留的辅助设置缓存（"
+                + scan.LegacySingleBundlePageCount.ToString(CultureInfo.InvariantCulture)
+                + " 个），尚未生成新版辅助设置页面缓存。为避免出现“提示成功但实际未生效”，工具已停止写入旧缓存。\r\n\r\n"
+                + "现在怎么做：\r\n"
+                + "1. 先打开 WeGame，在客户端内进入 英雄联盟 → 辅助设置 → 其他辅助（停留 2 秒让新版页面缓存落地，不要启动游戏）。\r\n"
+                + "2. 再回到本工具直接点击②安装强力覆盖（工具会自动关闭并重开 WeGame）。\r\n";
         }
 
         private static string BuildNoCompatibleCacheReport(CacheScanDiagnostics scan)
@@ -697,7 +1168,8 @@ namespace WeGameShoutTool
         private static bool IsSettingPageSource(string source)
         {
             return !string.IsNullOrEmpty(source)
-                && source.Contains("_plugin-vue_export-helper")
+                && (source.Contains("_plugin-vue_export-helper")
+                    || (source.Contains("SetShoutMessage") && source.Contains("GetShoutMessage")))
                 && source.Contains("shout_message")
                 && source.Contains("__name:\"others\"")
                 && source.Contains("一键喊话");
@@ -706,7 +1178,8 @@ namespace WeGameShoutTool
         private static string BuildExactLengthGzip(string source, long targetLength, string sevenZip, string runDirectory, Action<string> report)
         {
             string baseSource = Regex.Replace(source, "(?:\\r?\\n)?/\\*CACHEPAD:.*?\\*/\\s*$", string.Empty, RegexOptions.Singleline);
-            string entropy = BuildEntropy(20000, "wegame-shout-tool");
+            string[] entropySalts = new string[] { "wegame-shout-tool", "wegame-shout-tool-b" };
+            string entropy = entropySalts[0];
             string payload = Path.Combine(runDirectory, "payload.js");
             int attempt = 0;
 
@@ -738,6 +1211,17 @@ namespace WeGameShoutTool
             }
 
             long sizeGap = targetLength - baseline.Length;
+            // Fast path: RFC 1952 Gzip FEXTRA header exact padding — O(1), 1x 7z call, zero JS mutation
+            if (sizeGap >= 2 && sizeGap <= 65535)
+            {
+                string fextraOutput = Path.Combine(runDirectory, "candidate-fextra-exact.gz");
+                if (TryBuildFextraExactGzip(baseline.Path, fextraOutput, (int)sizeGap))
+                {
+                    report("已使用 RFC 1952 FEXTRA 极速生成精确等长缓存：" + targetLength.ToString(CultureInfo.InvariantCulture) + " 字节（仅 1 次压缩，补齐 " + sizeGap.ToString(CultureInfo.InvariantCulture) + " 字节）。");
+                    return fextraOutput;
+                }
+            }
+
             if (sizeGap <= 32)
             {
                 for (int spaces = 1; spaces <= 32; spaces++)
@@ -755,46 +1239,95 @@ namespace WeGameShoutTool
                 }
             }
 
-            int low = 1;
-            int high = 16000;
-            CompressionCandidate highCandidate = measure(high, false);
-            if (highCandidate.Length < targetLength)
+            foreach (string salt in entropySalts)
             {
-                throw new InvalidOperationException("无法生成与原缓存等长的安全候选文件。");
-            }
-
-            while (low < high)
-            {
-                int mid = low + ((high - low) / 2);
-                CompressionCandidate current = measure(mid, false);
-                if (current.Length < targetLength)
+                entropy = BuildEntropy(20000, salt);
+                HashSet<int> testedPads = new HashSet<int>();
+                int low = 1;
+                int high = 16000;
+                testedPads.Add(high);
+                CompressionCandidate highCandidate = measure(high, false);
+                if (highCandidate.Length < targetLength)
                 {
-                    low = mid + 1;
+                    continue;
                 }
-                else
-                {
-                    high = mid;
-                }
-            }
 
-            for (int distance = 0; distance <= 192; distance++)
-            {
-                int[] probes = distance == 0 ? new int[] { low } : new int[] { low - distance, low + distance };
-                foreach (int probe in probes)
+                while (low < high)
                 {
-                    if (probe < 0 || probe > entropy.Length)
-                    {
-                        continue;
-                    }
-                    CompressionCandidate current = measure(probe, false);
+                    int mid = low + ((high - low) / 2);
+                    testedPads.Add(mid);
+                    CompressionCandidate current = measure(mid, false);
                     if (current.Length == targetLength)
                     {
                         report("已生成等长缓存候选：" + targetLength.ToString(CultureInfo.InvariantCulture) + " 字节。");
                         return current.Path;
                     }
+                    if (current.Length < targetLength)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                for (int distance = 0; distance <= 192; distance++)
+                {
+                    int[] probes = distance == 0 ? new int[] { low } : new int[] { low - distance, low + distance };
+                    foreach (int probe in probes)
+                    {
+                        if (probe < 0 || probe > entropy.Length || !testedPads.Add(probe))
+                        {
+                            continue;
+                        }
+                        CompressionCandidate current = measure(probe, false);
+                        if (current.Length == targetLength)
+                        {
+                            report("已生成等长缓存候选：" + targetLength.ToString(CultureInfo.InvariantCulture) + " 字节。");
+                            return current.Path;
+                        }
+                    }
                 }
             }
             throw new InvalidOperationException("没有找到与原缓存完全等长的安全候选文件，已停止写入。");
+        }
+
+        private static bool TryBuildFextraExactGzip(string baselinePath, string outputPath, int exactExtraBytes)
+        {
+            // RFC 1952 FEXTRA uses a 2-byte XLEN field + XLEN bytes of payload -> total overhead = 2 + XLEN
+            int xlen = exactExtraBytes - 2;
+            if (xlen < 0 || xlen > 65535)
+            {
+                return false;
+            }
+            try
+            {
+                byte[] original = File.ReadAllBytes(baselinePath);
+                // Require standard 10-byte gzip header with no existing FEXTRA (0x04) or FHCRC (0x02) flags
+                if (original.Length < 18 || original[0] != 0x1F || original[1] != 0x8B || original[2] != 8)
+                {
+                    return false;
+                }
+                byte flg = original[3];
+                if ((flg & 0x04) != 0 || (flg & 0x02) != 0)
+                {
+                    return false;
+                }
+                byte[] result = new byte[original.Length + exactExtraBytes];
+                Array.Copy(original, 0, result, 0, 10);
+                result[3] = (byte)(flg | 0x04); // set FEXTRA bit
+                result[10] = (byte)(xlen & 0xFF);
+                result[11] = (byte)((xlen >> 8) & 0xFF);
+                // Remaining xlen bytes [12 .. 12+xlen-1] are already zero-initialized by CLR
+                Array.Copy(original, 10, result, 10 + exactExtraBytes, original.Length - 10);
+                File.WriteAllBytes(outputPath, result);
+                return new FileInfo(outputPath).Length == original.Length + exactExtraBytes;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void RunSevenZip(string sevenZip, string workingDirectory, string outputName)
@@ -802,7 +1335,7 @@ namespace WeGameShoutTool
             ProcessStartInfo start = new ProcessStartInfo();
             start.FileName = sevenZip;
             start.WorkingDirectory = workingDirectory;
-            start.Arguments = "a -tgzip -mx=9 -mmt=off \"" + outputName + "\" \"payload.js\" -y";
+            start.Arguments = "a -tgzip -mx=9 -mfb=258 -mpass=15 -mmt=off \"" + outputName + "\" \"payload.js\" -y";
             start.UseShellExecute = false;
             start.CreateNoWindow = true;
             start.RedirectStandardOutput = true;
@@ -821,18 +1354,30 @@ namespace WeGameShoutTool
 
         private static bool IsFullyPatched(string source)
         {
-            return source.Contains("Ln=!0")
+            bool legacyPatched = source.Contains("Ln=!0")
                 && source.Contains("e=p=>A.value[p]")
                 && source.Contains("m as Gt")
                 && source.Contains(NewImport)
                 && source.Contains(NewRead)
                 && (source.Contains(NewSave) || source.Contains(CurrentNewSave))
                 && source.Contains(Endpoint)
-                && source.Contains(ResultEndpoint)
-                && source.Contains(StrongMarker)
-                && source.Contains(PayloadMarker)
-                && (source.Contains(NewMount) || source.Contains(CurrentNewMount))
+                && source.Contains("m.resultUrl+n+\"&stage=\"+t")
+                && (source.Contains(StrongMount) || source.Contains(CurrentStrongMount))
+                && (!source.Contains("if(p===he){") || source.Contains("if(!1&&p===he){"))
                 && source.Contains("r(-2)");
+            bool v675Patched = source.Contains("Ls=!0")
+                && source.Contains("l=b=>f.value[b]")
+                && source.Contains("On.decode(")
+                && source.Contains(V675NewImport)
+                && source.Contains(V675NewRead)
+                && source.Contains(V675NewSave)
+                && source.Contains(Endpoint)
+                && source.Contains("M.resultUrl+n+\"&stage=\"+t")
+                && source.Contains(V675StrongMount)
+                && (!source.Contains("if(b===Be){") || source.Contains("if(!1&&b===Be){"))
+                && (!source.Contains(V675OldUnmount) || source.Contains(V675NewUnmount))
+                && source.Contains("R(-2)");
+            return legacyPatched || v675Patched;
         }
 
         private static string ReplaceExactlyOnce(string source, string oldValue, string newValue, string label)
@@ -941,6 +1486,8 @@ namespace WeGameShoutTool
         private sealed class CacheCandidate
         {
             public string Path;
+            public string CacheDirectory;
+            public bool IsSplitV675;
             public string Source;
             public DateTime FileWriteTime;
         }

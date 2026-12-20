@@ -1,16 +1,20 @@
 using System;
-using System.Drawing;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+using System.Web;
+using System.Windows;
+using WeGameShoutTool.Ui;
 
-[assembly: AssemblyTitle("WeGame 喊话自定义工具")]
-[assembly: AssemblyProduct("WeGame 喊话自定义工具")]
+[assembly: AssemblyTitle("WAGAME 喊话自定义工具")]
+[assembly: AssemblyProduct("WAGAME 喊话自定义工具")]
 [assembly: AssemblyVersion(WeGameShoutTool.ToolCompatibility.ToolAssemblyVersion)]
 [assembly: AssemblyFileVersion(WeGameShoutTool.ToolCompatibility.ToolAssemblyVersion)]
 
@@ -19,545 +23,199 @@ namespace WeGameShoutTool
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new ShoutFormV5());
-        }
-    }
-
-    internal sealed class ShoutForm : Form
-    {
-        private readonly TextBox[] phraseBoxes = new TextBox[10];
-        private readonly ComboBox[] audienceBoxes = new ComboBox[10];
-        private readonly TextBox logBox;
-        private readonly Button saveButton;
-        private readonly Button applyButton;
-        private readonly Label serverStatus;
-        private readonly Label cacheStatus;
-        private readonly Label progressStatus;
-        private readonly ProgressBar patchProgress;
-        private readonly PhraseServer server;
-        private readonly string phraseFile;
-        private readonly string legacyPhraseFile;
-        private readonly ToolTip dragTip;
-        private readonly System.Windows.Forms.Timer autoSaveTimer;
-        private bool suppressPhraseEvents;
-        private volatile string currentJson;
-
-        public ShoutForm()
-        {
-            Text = "WeGame 喊话自定义工具";
-            StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(820, 840);
-            MinimumSize = new Size(760, 780);
-            Font = new Font("Microsoft YaHei UI", 9F);
-
-            Label title = new Label();
-            title.Text = "WeGame 喊话自定义工具";
-            title.Font = new Font(Font.FontFamily, 18F, FontStyle.Bold);
-            title.AutoSize = true;
-            title.Location = new Point(24, 20);
-            Controls.Add(title);
-
-            Label description = new Label();
-            description.Text = "内容保存在本工具中。工具运行时，在 WeGame 客户端内进入《英雄联盟》详情页 → 辅助设置，即会自动同步；不需要启动游戏。";
-            description.AutoSize = true;
-            description.ForeColor = Color.FromArgb(70, 70, 70);
-            description.Location = new Point(27, 62);
-            Controls.Add(description);
-
-            Label warning = new Label();
-            warning.Text = "注意：应用补丁时必须彻底退出 WeGame；应用后再启动 WeGame，并让本工具保持运行。";
-            warning.AutoSize = true;
-            warning.ForeColor = Color.FromArgb(190, 70, 30);
-            warning.Location = new Point(27, 87);
-            Controls.Add(warning);
-
-            Label dragHint = new Label();
-            dragHint.Text = "拖动左侧 ☰ 调整顺序，松开后自动保存";
-            dragHint.AutoSize = true;
-            dragHint.ForeColor = Color.FromArgb(70, 105, 145);
-            dragHint.Location = new Point(27, 112);
-            Controls.Add(dragHint);
-
-            dragTip = new ToolTip();
-            int top = 138;
-            for (int i = 0; i < phraseBoxes.Length; i++)
-            {
-                Panel row = new Panel();
-                row.Location = new Point(20, top + (i * 38));
-                row.Size = new Size(770, 30);
-                row.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-                row.AllowDrop = true;
-                row.Tag = i;
-                row.DragEnter += PhraseDragEnter;
-                row.DragDrop += PhraseDragDrop;
-                row.DragLeave += PhraseDragLeave;
-                Controls.Add(row);
-
-                Label handle = new Label();
-                handle.Text = "☰";
-                handle.Font = new Font(Font.FontFamily, 13F, FontStyle.Bold);
-                handle.TextAlign = ContentAlignment.MiddleCenter;
-                handle.ForeColor = Color.FromArgb(85, 105, 125);
-                handle.Cursor = Cursors.SizeAll;
-                handle.Location = new Point(0, 0);
-                handle.Size = new Size(28, 28);
-                handle.Tag = i;
-                handle.MouseDown += PhraseHandleMouseDown;
-                dragTip.SetToolTip(handle, "拖动调整顺序，松开后自动保存");
-                row.Controls.Add(handle);
-
-                Label number = new Label();
-                number.Text = (i + 1).ToString();
-                number.TextAlign = ContentAlignment.MiddleRight;
-                number.Location = new Point(28, 2);
-                number.Size = new Size(28, 25);
-                number.Tag = i;
-                number.AllowDrop = true;
-                number.DragEnter += PhraseDragEnter;
-                number.DragDrop += PhraseDragDrop;
-                number.DragLeave += PhraseDragLeave;
-                row.Controls.Add(number);
-
-                ComboBox audience = new ComboBox();
-                audience.DropDownStyle = ComboBoxStyle.DropDownList;
-                audience.Items.Add("队伍");
-                audience.Items.Add("所有人");
-                audience.SelectedIndex = 0;
-                audience.Location = new Point(60, 1);
-                audience.Size = new Size(88, 28);
-                audience.Tag = i;
-                audience.SelectedIndexChanged += AudienceChanged;
-                audienceBoxes[i] = audience;
-                row.Controls.Add(audience);
-
-                TextBox box = new TextBox();
-                box.Location = new Point(154, 1);
-                box.Size = new Size(616, 28);
-                box.MaxLength = Patcher.MaxPhraseLength;
-                box.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-                box.AllowDrop = true;
-                box.Tag = i;
-                box.DragEnter += PhraseDragEnter;
-                box.DragDrop += PhraseDragDrop;
-                box.DragLeave += PhraseDragLeave;
-                box.TextChanged += PhraseTextChanged;
-                phraseBoxes[i] = box;
-                row.Controls.Add(box);
-            }
-
-            saveButton = new Button();
-            saveButton.Text = "保存内容并开启同步";
-            saveButton.Size = new Size(190, 38);
-            saveButton.Location = new Point(60, 528);
-            saveButton.Click += SaveButtonClick;
-            Controls.Add(saveButton);
-
-            applyButton = new Button();
-            applyButton.Text = "检测并应用到 WeGame";
-            applyButton.Size = new Size(210, 38);
-            applyButton.Location = new Point(265, 528);
-            applyButton.Click += ApplyButtonClick;
-            Controls.Add(applyButton);
-
-            serverStatus = new Label();
-            serverStatus.AutoSize = true;
-            serverStatus.Location = new Point(495, 538);
-            serverStatus.ForeColor = Color.FromArgb(130, 80, 20);
-            serverStatus.Text = "本地同步：准备中";
-            Controls.Add(serverStatus);
-
-            progressStatus = new Label();
-            progressStatus.AutoSize = true;
-            progressStatus.Location = new Point(60, 580);
-            progressStatus.Text = "应用进度：等待操作";
-            progressStatus.ForeColor = Color.FromArgb(70, 70, 70);
-            Controls.Add(progressStatus);
-
-            patchProgress = new ProgressBar();
-            patchProgress.Minimum = 0;
-            patchProgress.Maximum = 100;
-            patchProgress.Value = 0;
-            patchProgress.Location = new Point(60, 605);
-            patchProgress.Size = new Size(730, 18);
-            patchProgress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            Controls.Add(patchProgress);
-
-            cacheStatus = new Label();
-            cacheStatus.AutoSize = true;
-            cacheStatus.Location = new Point(60, 632);
-            cacheStatus.Text = "本地缓存：等待输入";
-            cacheStatus.ForeColor = Color.FromArgb(70, 105, 145);
-            Controls.Add(cacheStatus);
-
-            logBox = new TextBox();
-            logBox.Multiline = true;
-            logBox.ReadOnly = true;
-            logBox.ScrollBars = ScrollBars.Vertical;
-            logBox.Location = new Point(60, 662);
-            logBox.Size = new Size(730, 150);
-            logBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            Controls.Add(logBox);
-
-            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            phraseFile = Patcher.GetLocalPhraseFileForTesting(documents);
-            legacyPhraseFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "喊话内容.txt");
-            autoSaveTimer = new System.Windows.Forms.Timer();
-            autoSaveTimer.Interval = 500;
-            autoSaveTimer.Tick += AutoSaveTimerTick;
-            LoadPhrases();
-            server = new PhraseServer(27777, delegate { return currentJson; });
-            Shown += FormShown;
-            FormClosed += FormClosedHandler;
-        }
-
-        private void FormShown(object sender, EventArgs e)
-        {
+            StartupGuard.Initialize();
             try
             {
-                server.Start();
-                serverStatus.Text = "本地同步：运行中（127.0.0.1）";
-                serverStatus.ForeColor = Color.FromArgb(35, 130, 65);
-                AppendLog("本地同步服务已启动，只监听本机。") ;
+                RunApplication(args);
             }
             catch (Exception ex)
             {
-                serverStatus.Text = "本地同步：启动失败";
-                serverStatus.ForeColor = Color.Firebrick;
-                AppendLog("同步服务启动失败：" + ex.Message);
+                StartupGuard.ReportFatalCrash("Main 启动入口", ex);
             }
         }
 
-        private void FormClosedHandler(object sender, FormClosedEventArgs e)
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunApplication(string[] args)
         {
-            autoSaveTimer.Stop();
-            server.Stop();
-        }
+            StartupGuard.WriteBreadcrumb("Entering RunApplication");
+            DesktopIntegration.ApplyProcessAppUserModelId();
+            AppleWindowChromeHelper.EnablePerMonitorDpi();
 
-        private void LoadPhrases()
-        {
-            string sourceFile = File.Exists(phraseFile)
-                ? phraseFile
-                : (File.Exists(legacyPhraseFile) ? legacyPhraseFile : null);
-            if (sourceFile == null)
+            // 1. Registry Version Authority check:
+            //    If a newer version was registered in HKCU\Software\WeGameShoutTool:
+            //    - File exists  -> launch newest version and exit this legacy copy.
+            //    - File deleted -> prompt "当前版本已过时，请尽量更新".
+            LegacyLaunchDecision legacyDecision = VersionAuthority.CheckRegistryBeforeStart(args);
+            if (legacyDecision == LegacyLaunchDecision.RedirectedToLatest || legacyDecision == LegacyLaunchDecision.Exit)
             {
-                cacheStatus.Text = "本地缓存：" + phraseFile;
-                dragTip.SetToolTip(cacheStatus, phraseFile);
-                AppendLog("尚未保存喊话内容，请填写正好 10 条。自动缓存位置：" + phraseFile);
+                StartupGuard.WriteBreadcrumb("VersionAuthority stopped legacy launch: " + legacyDecision);
                 return;
             }
 
-            try
+            bool shouldExit;
+            using (SingleInstanceGuard guard = SingleInstanceGuard.TryAcquireOrHandleConflict(args, out shouldExit))
             {
-                string[] loaded = File.ReadAllLines(sourceFile, Encoding.UTF8);
-                string[] lines = new string[phraseBoxes.Length];
-                for (int i = 0; i < lines.Length; i++)
+                if (shouldExit)
                 {
-                    lines[i] = i < loaded.Length ? loaded[i] : string.Empty;
+                    StartupGuard.WriteBreadcrumb("SingleInstanceGuard requested exit");
+                    return;
                 }
-                suppressPhraseEvents = true;
-                for (int i = 0; i < phraseBoxes.Length; i++)
-                {
-                    phraseBoxes[i].Text = lines[i];
-                }
-                RefreshAudienceSelections();
-                suppressPhraseEvents = false;
 
-                if (!string.Equals(sourceFile, phraseFile, StringComparison.OrdinalIgnoreCase))
+                // 2. Register current app as latest authority ONLY if >= registry version (never downgrade).
+                bool upgradedFromReg;
+                string prevRegVer;
+                bool isAuthority = VersionAuthority.RegisterIfLatestOrEqual(out upgradedFromReg, out prevRegVer);
+                if (upgradedFromReg && string.IsNullOrEmpty(VersionAuthority.PendingUpgradeNotice))
                 {
-                    Patcher.SavePhrasesFileForTesting(phraseFile, lines);
-                    AppendLog("已把旧内容复制到文档缓存，旧文件继续保留：" + phraseFile);
+                    VersionAuthority.PendingUpgradeNotice = "已升级至 V" + ToolCompatibility.ToolVersion
+                        + "（旧记录 V" + prevRegVer + "），已设为默认主版本。";
                 }
-                string validation = Patcher.ValidatePhrasesForTesting(lines);
-                if (validation == null)
+
+                if (isAuthority)
                 {
-                    currentJson = Patcher.BuildPhrasesJson(lines);
-                    cacheStatus.Text = "本地缓存：已加载 " + DateTime.Now.ToString("HH:mm:ss");
-                    dragTip.SetToolTip(cacheStatus, phraseFile);
-                    AppendLog("已加载本地喊话内容：" + phraseFile);
+                    bool desktopCreated, startMenuCreated;
+                    string shortcutError;
+                    DesktopIntegration.EnsureShortcuts(upgradedFromReg, out desktopCreated, out startMenuCreated, out shortcutError);
+                }
+
+                Application app = new Application();
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                app.SessionEnding += delegate
+                {
+                    DesktopIntegration.IsSessionEnding = true;
+                };
+                app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+                {
+                    e.Handled = true;
+                    StartupGuard.ReportFatalCrash("UI 线程未捕获异常", e.Exception);
+                    try { app.Shutdown(1); } catch { }
+                };
+
+                string webView2Version;
+                if (WebView2ShoutWindow.IsRuntimeAvailable(out webView2Version))
+                {
+                    StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ")");
+                    app.Run(new WebView2ShoutWindow());
                 }
                 else
                 {
-                    currentJson = null;
-                    cacheStatus.Text = "本地缓存：已加载草稿，内容尚未完整";
-                    AppendLog("本地喊话内容无效：" + validation);
+                    StartupGuard.WriteBreadcrumb("WebView2 unavailable, falling back to AppleShoutWindow");
+                    app.Run(new AppleShoutWindow());
                 }
             }
-            catch (Exception ex)
-            {
-                suppressPhraseEvents = false;
-                AppendLog("读取喊话内容失败：" + ex.Message);
-            }
-        }
-
-        private string[] ReadPhrases()
-        {
-            string[] result = new string[phraseBoxes.Length];
-            for (int i = 0; i < phraseBoxes.Length; i++)
-            {
-                result[i] = phraseBoxes[i].Text.Trim();
-            }
-            return result;
-        }
-
-        private bool SavePhrases()
-        {
-            string[] phrases = ReadPhrases();
-            string validation = Patcher.ValidatePhrasesForTesting(phrases);
-            if (validation != null)
-            {
-                MessageBox.Show(this, validation, "内容未保存", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-
-            Patcher.SavePhrasesFileForTesting(phraseFile, phrases);
-            currentJson = Patcher.BuildPhrasesJson(phrases);
-            cacheStatus.Text = "本地缓存：已保存 " + DateTime.Now.ToString("HH:mm:ss");
-            dragTip.SetToolTip(cacheStatus, phraseFile);
-            AppendLog("内容已保存到：" + phraseFile);
-            return true;
-        }
-
-        private void PhraseTextChanged(object sender, EventArgs e)
-        {
-            if (suppressPhraseEvents)
-            {
-                return;
-            }
-            autoSaveTimer.Stop();
-            autoSaveTimer.Start();
-        }
-
-        private void AutoSaveTimerTick(object sender, EventArgs e)
-        {
-            autoSaveTimer.Stop();
-            string[] phrases = ReadPhrases();
-            PersistDraft(phrases, "输入内容已自动缓存。");
-            RefreshAudienceSelections();
-        }
-
-        private void AudienceChanged(object sender, EventArgs e)
-        {
-            if (suppressPhraseEvents)
-            {
-                return;
-            }
-            ComboBox audience = (ComboBox)sender;
-            int index = (int)audience.Tag;
-            try
-            {
-                string updated = Patcher.ApplyAudienceForTesting(phraseBoxes[index].Text, audience.SelectedIndex == 1);
-                suppressPhraseEvents = true;
-                phraseBoxes[index].Text = updated;
-                phraseBoxes[index].SelectionStart = phraseBoxes[index].TextLength;
-                suppressPhraseEvents = false;
-                PersistDraft(ReadPhrases(), audience.SelectedIndex == 1
-                    ? "已切换为所有人并自动缓存。"
-                    : "已切换为队伍并自动缓存。");
-            }
-            catch (Exception ex)
-            {
-                suppressPhraseEvents = true;
-                audience.SelectedIndex = Patcher.IsAllAudienceForTesting(phraseBoxes[index].Text) ? 1 : 0;
-                suppressPhraseEvents = false;
-                MessageBox.Show(this, ex.Message, "无法切换范围", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void RefreshAudienceSelections()
-        {
-            bool previous = suppressPhraseEvents;
-            suppressPhraseEvents = true;
-            for (int i = 0; i < audienceBoxes.Length; i++)
-            {
-                audienceBoxes[i].SelectedIndex = Patcher.IsAllAudienceForTesting(phraseBoxes[i].Text) ? 1 : 0;
-            }
-            suppressPhraseEvents = previous;
-        }
-
-        private void PersistDraft(string[] phrases, string successMessage)
-        {
-            try
-            {
-                Patcher.SavePhrasesFileForTesting(phraseFile, phrases);
-                string validation = Patcher.ValidatePhrasesForTesting(phrases);
-                currentJson = validation == null ? Patcher.BuildPhrasesJson(phrases) : null;
-                cacheStatus.Text = validation == null
-                    ? "本地缓存：已自动保存 " + DateTime.Now.ToString("HH:mm:ss")
-                    : "本地缓存：草稿已保存，内容尚未完整";
-                dragTip.SetToolTip(cacheStatus, phraseFile);
-                AppendLog(successMessage);
-            }
-            catch (Exception ex)
-            {
-                cacheStatus.Text = "本地缓存：保存失败";
-                AppendLog("自动缓存失败：" + ex.Message);
-            }
-        }
-
-        private void PhraseHandleMouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left)
-            {
-                return;
-            }
-            Control handle = (Control)sender;
-            handle.DoDragDrop((int)handle.Tag, DragDropEffects.Move);
-        }
-
-        private void PhraseDragEnter(object sender, DragEventArgs e)
-        {
-            if (!e.Data.GetDataPresent(typeof(int)))
-            {
-                e.Effect = DragDropEffects.None;
-                return;
-            }
-            e.Effect = DragDropEffects.Move;
-            SetDropHighlight((Control)sender, true);
-        }
-
-        private void PhraseDragLeave(object sender, EventArgs e)
-        {
-            SetDropHighlight((Control)sender, false);
-        }
-
-        private void PhraseDragDrop(object sender, DragEventArgs e)
-        {
-            Control targetControl = (Control)sender;
-            SetDropHighlight(targetControl, false);
-            if (!e.Data.GetDataPresent(typeof(int)))
-            {
-                return;
-            }
-
-            int sourceIndex = (int)e.Data.GetData(typeof(int));
-            int targetIndex = (int)targetControl.Tag;
-            if (sourceIndex == targetIndex)
-            {
-                return;
-            }
-
-            string[] reordered = Patcher.ReorderPhrasesForTesting(ReadPhrases(), sourceIndex, targetIndex);
-            suppressPhraseEvents = true;
-            for (int i = 0; i < phraseBoxes.Length; i++)
-            {
-                phraseBoxes[i].Text = reordered[i];
-            }
-            RefreshAudienceSelections();
-            suppressPhraseEvents = false;
-            SaveAfterReorder(reordered);
-        }
-
-        private void SetDropHighlight(Control control, bool highlighted)
-        {
-            Control row = control is Panel ? control : control.Parent;
-            if (row != null)
-            {
-                row.BackColor = highlighted ? Color.FromArgb(225, 239, 252) : BackColor;
-            }
-        }
-
-        private void SaveAfterReorder(string[] phrases)
-        {
-            PersistDraft(phrases, "顺序已调整并自动缓存，同步内容已立即更新。");
-        }
-
-        private void SaveButtonClick(object sender, EventArgs e)
-        {
-            if (SavePhrases())
-            {
-                MessageBox.Show(this, "已保存。保持本工具运行，在 WeGame 客户端内进入《英雄联盟》详情页 → 辅助设置即可同步；不需要启动游戏。", "保存成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        }
-
-        private async void ApplyButtonClick(object sender, EventArgs e)
-        {
-            if (!SavePhrases())
-            {
-                return;
-            }
-
-            saveButton.Enabled = false;
-            applyButton.Enabled = false;
-            UpdatePatchProgress(0, "准备开始");
-            AppendLog("开始检测兼容缓存……");
-            try
-            {
-                string path = await Task.Run(delegate
-                {
-                    return Patcher.ApplyToCurrentWeGame(
-                        delegate(string line)
-                        {
-                            BeginInvoke((Action)delegate { AppendLog(line); });
-                        },
-                        delegate(int value, string text)
-                        {
-                            BeginInvoke((Action)delegate { UpdatePatchProgress(value, text); });
-                        });
-                });
-                AppendLog("已验证目标：" + path);
-                MessageBox.Show(this,
-                    "应用完成。现在只启动 WeGame 客户端并保持本工具运行，先不要启动游戏；在客户端内进入《英雄联盟》详情页 → 辅助设置，看到“已从喊话工具同步”后再进入游戏。",
-                    "应用完成",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                progressStatus.Text = "应用进度：失败 — " + ex.Message;
-                progressStatus.ForeColor = Color.Firebrick;
-                AppendLog("应用失败：" + ex.Message);
-                MessageBox.Show(this, ex.Message, "应用失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                saveButton.Enabled = true;
-                applyButton.Enabled = true;
-            }
-        }
-
-        private void UpdatePatchProgress(int value, string text)
-        {
-            patchProgress.Value = Math.Max(patchProgress.Minimum, Math.Min(patchProgress.Maximum, value));
-            progressStatus.Text = "应用进度：" + text + "（" + patchProgress.Value + "%）";
-            progressStatus.ForeColor = patchProgress.Value == 100
-                ? Color.FromArgb(35, 130, 65)
-                : Color.FromArgb(70, 70, 70);
-        }
-
-        private void AppendLog(string text)
-        {
-            if (logBox == null)
-            {
-                return;
-            }
-            logBox.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + text + Environment.NewLine);
         }
     }
 
     internal sealed class PhraseServer
     {
+        public static readonly TimeSpan PageHeartbeatTimeout = TimeSpan.FromMilliseconds(Patcher.PageHeartbeatTimeoutMilliseconds);
+        public static readonly TimeSpan SyncOperationTimeout = TimeSpan.FromMilliseconds(Patcher.PageOperationTimeoutMilliseconds);
+        private const string DefaultAllowedOrigin = "https://wegame.gtimg.com";
+        private const string DefaultAllowedHeaders = "Content-Type, Cache-Control, Pragma, X-Requested-With, Access-Control-Request-Private-Network";
+        private const int MaxRequestLineLength = 8192;
+        private const int MaxHeaderLines = 64;
+        private const int MaxHeaderBytes = 16384;
+
         private readonly int port;
-        private readonly Func<string> jsonProvider;
+        private readonly Func<SyncPayload> payloadProvider;
+        private readonly Func<DateTime> utcNow;
+        private readonly string serverSessionId = Guid.NewGuid().ToString("N");
+        private readonly SyncCoordinator syncCoordinator;
+        private readonly object stateLock = new object();
+        private readonly object startStopLock = new object();
+        private readonly object syncFenceLock = new object();
+        private readonly string syncFencePath;
+
         private TcpListener listener;
         private Thread thread;
         private volatile bool running;
+        private volatile bool protectionPaused;
         private int phraseRequestCount;
         private int lastSyncResultCode = int.MinValue;
+        private int lastVerifiedSyncResultCode = int.MinValue;
+        private int lastPagePureMode = -1;
+        private int lastPageAnnounceEnabled = -1;
+        private string lastSyncResultStage;
+        private string lastVerifiedSyncResultStage;
         private long lastSyncResultUtcTicks;
+        private long lastVerifiedSyncResultUtcTicks;
+        private long lastVerifiedContentVersion;
+        private string lastVerifiedContentHash;
+        private DateTime lastPageHeartbeatUtc = DateTime.MinValue;
+        private string lastPageId;
+        private string lastPageSessionId;
+        private string activePageId;
+        private string lastVerifiedOperationId;
+        private SyncFenceRecord previousProcessFence;
+        private string syncFenceLoadError;
+        private bool syncFenceStoreBlocked;
+        private readonly bool autoExpiredStaleFenceOnLoad;
 
         public PhraseServer(int port, Func<string> jsonProvider)
+            : this(port, delegate
+            {
+                string json = jsonProvider == null ? null : jsonProvider();
+                return new SyncPayload(json, null);
+            })
+        {
+        }
+
+        public PhraseServer(int port, Func<SyncPayload> payloadProvider)
+            : this(port, payloadProvider, null)
+        {
+        }
+
+        internal PhraseServer(int port, Func<SyncPayload> payloadProvider, Func<DateTime> utcNow)
+            : this(port, payloadProvider, utcNow, null)
+        {
+        }
+
+        internal PhraseServer(int port, Func<SyncPayload> payloadProvider, Func<DateTime> utcNow, string syncFencePath)
         {
             this.port = port;
-            this.jsonProvider = jsonProvider;
+            this.payloadProvider = payloadProvider;
+            this.utcNow = utcNow ?? delegate { return DateTime.UtcNow; };
+            this.syncFencePath = syncFencePath;
+            syncCoordinator = new SyncCoordinator(SyncOperationTimeout, this.utcNow);
+            if (!string.IsNullOrWhiteSpace(syncFencePath))
+            {
+                bool expired;
+                if (!SyncFenceStore.TryLoadActiveOrExpireStale(
+                    syncFencePath,
+                    this.utcNow(),
+                    SyncFenceStore.DefaultCrossSessionLease,
+                    out previousProcessFence,
+                    out expired,
+                    out syncFenceLoadError))
+                {
+                    syncFenceLoadError = string.IsNullOrWhiteSpace(syncFenceLoadError) ? "同步在途记录无法验证。" : syncFenceLoadError;
+                }
+                autoExpiredStaleFenceOnLoad = expired;
+            }
+        }
+
+        public Action<string> DiagnosticSink { get; set; }
+
+        public bool AutoExpiredStaleFenceOnLoad
+        {
+            get { return autoExpiredStaleFenceOnLoad; }
         }
 
         public bool IsRunning
         {
             get { return running; }
+        }
+
+        public string SessionId
+        {
+            get { return serverSessionId; }
+        }
+
+        public bool ProtectionPaused
+        {
+            get { return protectionPaused; }
         }
 
         public int PhraseRequestCount
@@ -570,42 +228,289 @@ namespace WeGameShoutTool
             get { return Interlocked.CompareExchange(ref lastSyncResultCode, 0, 0); }
         }
 
-        public DateTime LastSyncResultUtc
+        public int LastVerifiedSyncResultCode
+        {
+            get { return Interlocked.CompareExchange(ref lastVerifiedSyncResultCode, 0, 0); }
+        }
+
+        public int LastPagePureMode
+        {
+            get { return Interlocked.CompareExchange(ref lastPagePureMode, 0, 0); }
+        }
+
+        public int LastPageAnnounceEnabled
+        {
+            get { return Interlocked.CompareExchange(ref lastPageAnnounceEnabled, 0, 0); }
+        }
+
+        public string LastSyncResultStage
+        {
+            get { lock (stateLock) { return lastSyncResultStage; } }
+        }
+
+        public string LastVerifiedSyncResultStage
+        {
+            get { lock (stateLock) { return lastVerifiedSyncResultStage; } }
+        }
+
+        public bool HasUnknownSyncResult
         {
             get
             {
-                long ticks = Interlocked.Read(ref lastSyncResultUtcTicks);
-                return ticks <= 0 ? DateTime.MinValue : new DateTime(ticks, DateTimeKind.Utc);
+                SyncOperation active = syncCoordinator.Active;
+                if (active != null && active.TimedOut)
+                {
+                    return true;
+                }
+                lock (syncFenceLock)
+                {
+                    return previousProcessFence != null || syncFenceLoadError != null || syncFenceStoreBlocked;
+                }
+            }
+        }
+
+        public string PendingSyncStage
+        {
+            get
+            {
+                SyncOperation active = syncCoordinator.Active;
+                if (active != null)
+                {
+                    return active.Stage;
+                }
+                lock (syncFenceLock)
+                {
+                    return previousProcessFence == null ? (syncFenceLoadError == null && !syncFenceStoreBlocked ? null : "unknown") : previousProcessFence.Stage;
+                }
+            }
+        }
+
+        public DateTime LastSyncResultUtc
+        {
+            get { return ReadUtcTicks(lastSyncResultUtcTicks); }
+        }
+
+        public DateTime LastVerifiedSyncResultUtc
+        {
+            get { return ReadUtcTicks(lastVerifiedSyncResultUtcTicks); }
+        }
+
+        public long LastVerifiedContentVersion
+        {
+            get { return Interlocked.Read(ref lastVerifiedContentVersion); }
+        }
+
+        public string LastVerifiedOperationId
+        {
+            get { lock (stateLock) { return lastVerifiedOperationId; } }
+        }
+
+        public DateTime LastPageHeartbeatUtc
+        {
+            get { lock (stateLock) { return lastPageHeartbeatUtc; } }
+        }
+
+        public string LastPageId
+        {
+            get { lock (stateLock) { return lastPageId; } }
+        }
+
+        public void SetPageHeartbeatForTesting(DateTime value)
+        {
+            lock (stateLock)
+            {
+                lastPageHeartbeatUtc = value;
+            }
+        }
+
+        public bool IsPageConnected
+        {
+            get
+            {
+                DateTime heartbeat = LastPageHeartbeatUtc;
+                return running && heartbeat != DateTime.MinValue && DateTime.UtcNow - heartbeat <= PageHeartbeatTimeout;
+            }
+        }
+
+        public string LastVerifiedContentHash
+        {
+            get { lock (stateLock) { return lastVerifiedContentHash; } }
+        }
+
+        public void SetProtectionPaused(bool paused)
+        {
+            protectionPaused = paused;
+            if (paused)
+            {
+                ResetSyncResult();
             }
         }
 
         public void ResetSyncResult()
         {
             Interlocked.Exchange(ref lastSyncResultCode, int.MinValue);
+            Interlocked.Exchange(ref lastVerifiedSyncResultCode, int.MinValue);
             Interlocked.Exchange(ref lastSyncResultUtcTicks, 0L);
+            Interlocked.Exchange(ref lastVerifiedSyncResultUtcTicks, 0L);
+            Interlocked.Exchange(ref lastVerifiedContentVersion, 0L);
+            Interlocked.Exchange(ref lastPagePureMode, -1);
+            Interlocked.Exchange(ref lastPageAnnounceEnabled, -1);
+            lock (stateLock)
+            {
+                lastSyncResultStage = null;
+                lastVerifiedSyncResultStage = null;
+                lastVerifiedOperationId = null;
+                lastVerifiedContentHash = null;
+                activePageId = null;
+            }
+            syncCoordinator.Invalidate();
+        }
+
+        public bool ClearFenceOnVerifiedWeGameExit(out string error)
+        {
+            error = null;
+            bool hadUnresolved;
+            lock (syncFenceLock)
+            {
+                hadUnresolved = syncCoordinator.Active != null
+                    || previousProcessFence != null
+                    || syncFenceLoadError != null
+                    || syncFenceStoreBlocked;
+                if (!hadUnresolved)
+                {
+                    return false;
+                }
+                PhrasePersistenceResult cleared = SyncFenceStore.Clear(syncFencePath);
+                if (!cleared.Succeeded)
+                {
+                    syncFenceStoreBlocked = true;
+                    error = "WeGame 已退出，但本地同步在途标记清除失败：" + (cleared.Error ?? "未知错误");
+                    LogDiagnostic(error);
+                    return false;
+                }
+                syncCoordinator.ResolveAfterConfirmedSessionRebuild();
+                previousProcessFence = null;
+                syncFenceLoadError = null;
+                syncFenceStoreBlocked = false;
+            }
+
+            ResetSyncResult();
+            lock (stateLock)
+            {
+                lastPageHeartbeatUtc = DateTime.MinValue;
+                lastPageId = null;
+                lastPageSessionId = null;
+                activePageId = null;
+            }
+            LogDiagnostic("已确认 WeGame 进程退出，自动释放未决同步写入栅栏。");
+            return true;
+        }
+
+        public bool ResolveAfterConfirmedSessionRebuild(bool userConfirmed, out string error)
+        {
+            error = null;
+            if (!userConfirmed)
+            {
+                error = "需要先确认 WeGame 已完全退出并重新启动。";
+                return false;
+            }
+            if (!protectionPaused)
+            {
+                error = "请先暂停自动恢复，再解除旧同步请求。";
+                return false;
+            }
+
+            lock (syncFenceLock)
+            {
+                bool hasUnresolvedRequest = syncCoordinator.Active != null
+                    || previousProcessFence != null
+                    || syncFenceLoadError != null
+                    || syncFenceStoreBlocked;
+                if (!hasUnresolvedRequest)
+                {
+                    error = "当前没有待解除的同步请求。";
+                    return false;
+                }
+
+                PhrasePersistenceResult cleared = SyncFenceStore.Clear(syncFencePath);
+                if (!cleared.Succeeded)
+                {
+                    syncFenceStoreBlocked = true;
+                    error = "本地同步在途记录清除失败，新写入仍被阻止：" + (cleared.Error ?? "未知保存错误");
+                    LogDiagnostic(error);
+                    return false;
+                }
+
+                syncCoordinator.ResolveAfterConfirmedSessionRebuild();
+                previousProcessFence = null;
+                syncFenceLoadError = null;
+                syncFenceStoreBlocked = false;
+            }
+
+            ResetSyncResult();
+            lock (stateLock)
+            {
+                lastPageHeartbeatUtc = DateTime.MinValue;
+                lastPageId = null;
+                lastPageSessionId = null;
+                activePageId = null;
+            }
+            LogDiagnostic("用户确认 WeGame 已完全退出并重新启动；旧同步请求栅栏已解除，但不作为内容保存或核对成功。 ");
+            return true;
         }
 
         public void Start()
         {
-            if (running)
+            lock (startStopLock)
             {
-                return;
+                if (running)
+                {
+                    return;
+                }
+                TcpListener next = new TcpListener(IPAddress.Loopback, port);
+                try
+                {
+                    next.Start();
+                }
+                catch (SocketException ex)
+                {
+                    next.Stop();
+                    throw new InvalidOperationException("本地同步端口 " + port + " 已被占用，可能是工具重复启动或旧进程尚未退出。请关闭重复工具后重试。", ex);
+                }
+                listener = next;
+                running = true;
+                thread = new Thread(ListenLoop);
+                thread.IsBackground = true;
+                thread.Name = "WeGameShoutLocalServer";
+                thread.Start();
             }
-            listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
-            running = true;
-            thread = new Thread(ListenLoop);
-            thread.IsBackground = true;
-            thread.Name = "WeGameShoutLocalServer";
-            thread.Start();
         }
 
         public void Stop()
         {
-            running = false;
-            if (listener != null)
+            lock (startStopLock)
             {
-                listener.Stop();
+                running = false;
+                TcpListener current = listener;
+                listener = null;
+                if (current != null)
+                {
+                    current.Stop();
+                }
+                Thread currentThread = thread;
+                thread = null;
+                if (currentThread != null && currentThread != Thread.CurrentThread)
+                {
+                    currentThread.Join(2000);
+                }
+                ResetSyncResult();
+                lock (stateLock)
+                {
+                    lastPageHeartbeatUtc = DateTime.MinValue;
+                    lastPageId = null;
+                    lastPageSessionId = null;
+                    activePageId = null;
+                }
             }
         }
 
@@ -615,19 +520,49 @@ namespace WeGameShoutTool
             {
                 try
                 {
-                    TcpClient client = listener.AcceptTcpClient();
-                    ThreadPool.QueueUserWorkItem(delegate { HandleClient(client); });
+                    TcpListener current = listener;
+                    if (current == null)
+                    {
+                        return;
+                    }
+                    TcpClient client = current.AcceptTcpClient();
+                    TcpClient accepted = client;
+                    ThreadPool.QueueUserWorkItem(delegate { SafeHandleClient(accepted); });
                 }
-                catch (SocketException)
+                catch (SocketException ex)
                 {
                     if (running)
                     {
+                        LogDiagnostic("本地同步监听异常：" + ex.Message);
                         Thread.Sleep(100);
                     }
                 }
                 catch (ObjectDisposedException)
                 {
                     return;
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
+            }
+        }
+
+        private void SafeHandleClient(TcpClient client)
+        {
+            try
+            {
+                HandleClient(client);
+            }
+            catch (Exception ex)
+            {
+                LogDiagnostic("单个同步请求处理失败：" + ex.GetType().Name + "：" + ex.Message);
+                try
+                {
+                    client.Dispose();
+                }
+                catch
+                {
                 }
             }
         }
@@ -642,77 +577,665 @@ namespace WeGameShoutTool
                 using (StreamReader reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true))
                 {
                     string requestLine = reader.ReadLine();
+                    if (string.IsNullOrWhiteSpace(requestLine) || requestLine.Length > MaxRequestLineLength)
+                    {
+                        WriteResponse(stream, "400 Bad Request", "invalid request", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                        return;
+                    }
+
+                    int headerBytes = requestLine.Length;
+                    int headerLines = 0;
+                    string hostHeader = null;
+                    string originHeader = null;
+                    string requestedHeaders = null;
                     string line;
-                    do
+                    while ((line = reader.ReadLine()) != null && line.Length > 0)
                     {
-                        line = reader.ReadLine();
+                        headerLines++;
+                        headerBytes += line.Length;
+                        if (headerLines > MaxHeaderLines || headerBytes > MaxHeaderBytes)
+                        {
+                            WriteResponse(stream, "431 Request Header Fields Too Large", "headers too large", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                            return;
+                        }
+                        int colon = line.IndexOf(':');
+                        if (colon > 0)
+                        {
+                            string headerName = line.Substring(0, colon).Trim();
+                            string headerValue = line.Substring(colon + 1).Trim();
+                            if (string.Equals(headerName, "Host", StringComparison.OrdinalIgnoreCase))
+                            {
+                                hostHeader = headerValue;
+                            }
+                            else if (string.Equals(headerName, "Origin", StringComparison.OrdinalIgnoreCase))
+                            {
+                                originHeader = headerValue;
+                            }
+                            else if (string.Equals(headerName, "Access-Control-Request-Headers", StringComparison.OrdinalIgnoreCase))
+                            {
+                                requestedHeaders = headerValue;
+                            }
+                        }
                     }
-                    while (!string.IsNullOrEmpty(line));
 
-                    bool options = requestLine != null && requestLine.StartsWith("OPTIONS ", StringComparison.OrdinalIgnoreCase);
-                    bool getPhrases = requestLine != null && requestLine.StartsWith("GET /phrases", StringComparison.OrdinalIgnoreCase);
-                    int syncResultCode;
-                    bool syncResult = TryReadSyncResultCode(requestLine, out syncResultCode);
-                    if (options)
+                    if (!IsAllowedLoopbackHost(hostHeader))
                     {
-                        WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8");
+                        LogDiagnostic("[拦截] 拒绝非本机 Host 请求：" + SanitizeForLog(hostHeader, 80));
+                        WriteResponse(stream, "403 Forbidden", "forbidden host", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
                         return;
                     }
 
-                    if (syncResult)
+                    string allowedOrigin;
+                    if (!TryResolveAllowedOrigin(originHeader, out allowedOrigin))
                     {
-                        Interlocked.Exchange(ref lastSyncResultCode, syncResultCode);
-                        Interlocked.Exchange(ref lastSyncResultUtcTicks, DateTime.UtcNow.Ticks);
-                        WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8");
+                        LogDiagnostic("[拦截] 拒绝未授权 Origin 请求：" + SanitizeForLog(originHeader, 120));
+                        WriteResponse(stream, "403 Forbidden", "forbidden origin", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                        return;
+                    }
+                    string allowedHeaders = BuildAllowedHeaders(requestedHeaders);
+
+                    string target = GetRequestTarget(requestLine);
+                    string path;
+                    NameValueCollection query;
+                    ParseRequestTarget(target, out path, out query);
+                    if (requestLine.StartsWith("OPTIONS ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        LogDiagnostic("[拉取] 收到 CORS 预检 OPTIONS " + SanitizeForLog(path ?? "/", 80) + " | Origin=" + SanitizeForLog(originHeader, 100) + " | Allow=" + allowedOrigin + " → 204");
+                        WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    if (string.Equals(path, "/sync-result", StringComparison.OrdinalIgnoreCase))
+                    {
+                        HandleSyncResult(stream, query, allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    if (!string.Equals(path, "/phrases", StringComparison.OrdinalIgnoreCase))
+                    {
+                        LogDiagnostic("[拦截] 未知请求路径：" + SanitizeForLog(requestLine, 120) + " | Origin=" + SanitizeForLog(originHeader, 100) + " → 404");
+                        WriteResponse(stream, "404 Not Found", "not found", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
 
-                    if (!getPhrases)
+                    int reqNo = Interlocked.Increment(ref phraseRequestCount);
+                    string reqPageId = SanitizeForLog(query["page"] ?? "legacy", 48);
+                    string reqOrigin = SanitizeForLog(originHeader ?? "无Origin", 100);
+                    if (protectionPaused)
                     {
-                        WriteResponse(stream, "404 Not Found", "not found", "text/plain; charset=utf-8");
+                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 被拒 (423 Locked)：当前已暂停自动恢复，未向页面下发方案 | page=" + reqPageId + " | Origin=" + reqOrigin);
+                        WriteResponse(stream, "423 Locked", "protection paused", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    string fenceBlockReason;
+                    if (IsPersistentSyncFenceBlocked(out fenceBlockReason))
+                    {
+                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 被拒 (409 Conflict)：" + fenceBlockReason + " | page=" + reqPageId);
+                        WriteResponse(stream, "409 Conflict", fenceBlockReason, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
 
-                    Interlocked.Increment(ref phraseRequestCount);
-
-                    string json = jsonProvider();
-                    if (string.IsNullOrEmpty(json))
+                    SyncPayload payload = payloadProvider == null ? null : payloadProvider();
+                    if (payload == null || string.IsNullOrWhiteSpace(payload.Json))
                     {
-                        WriteResponse(stream, "503 Service Unavailable", "phrases not configured", "text/plain; charset=utf-8");
+                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 返回 503：尚未确认受保护方案（请先点击①保存并同步） | page=" + reqPageId + " | Origin=" + reqOrigin);
+                        WriteResponse(stream, "503 Service Unavailable", "phrases not configured", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
-                    WriteResponse(stream, "200 OK", json, "application/json; charset=utf-8");
+                    string pageId = reqPageId;
+                    if (payload.Snapshot == null)
+                    {
+                        lock (stateLock)
+                        {
+                            lastPageHeartbeatUtc = DateTime.UtcNow;
+                            lastPageId = pageId;
+                            lastPageSessionId = serverSessionId;
+                        }
+                        LogDiagnostic("[拉取] #" + reqNo + " → 200 OK（兼容快照模式） | page=" + pageId + " | Origin=" + reqOrigin + " | 字节=" + payload.Json.Length);
+                        WriteResponse(stream, "200 OK", payload.Json, "application/json; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    lock (stateLock)
+                    {
+                        if (!string.Equals(activePageId, pageId, StringComparison.Ordinal))
+                        {
+                            string previousPage = activePageId;
+                            if (previousPage != null && !syncCoordinator.ResolveAfterPageCycle(serverSessionId, previousPage))
+                            {
+                                LogDiagnostic("[拦截] 拉取 #" + reqNo + " 返回 409：旧页面(" + previousPage + ")同步操作仍在途，暂拒新页面(" + pageId + ")切入。");
+                                WriteResponse(stream, "409 Conflict", "previous page operation is still pending", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                                return;
+                            }
+                            activePageId = pageId;
+                            LogDiagnostic("[调用] 页面实例切换：旧=" + (previousPage ?? "无") + " → 新=" + pageId + "（旧页面回执将自动失效）。");
+                        }
+                    }
+                    SyncOperation operation = syncCoordinator.Begin(payload.Snapshot, serverSessionId, pageId);
+                    if (operation == null)
+                    {
+                        SyncOperation pending = syncCoordinator.Active;
+                        if (pending != null
+                            && string.Equals(pending.SessionId, serverSessionId, StringComparison.Ordinal)
+                            && string.Equals(pending.PageId, pageId, StringComparison.Ordinal))
+                        {
+                            lock (stateLock)
+                            {
+                                if (string.Equals(activePageId, pageId, StringComparison.Ordinal))
+                                {
+                                    lastPageHeartbeatUtc = DateTime.UtcNow;
+                                    lastPageId = pageId;
+                                    lastPageSessionId = serverSessionId;
+                                }
+                            }
+                        }
+                        string body = pending != null && pending.TimedOut
+                            ? "previous sync result is unknown; wait for the current page cycle"
+                            : "previous sync result is still pending";
+                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 返回 409：" + body + " | page=" + pageId + (pending != null ? " | 在途op=" + ShortId(pending.OperationId) + " 阶段=" + pending.Stage : string.Empty));
+                        WriteResponse(stream, "409 Conflict", body, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    PhrasePersistenceResult fenceSaved = PersistSyncFence(operation);
+                    if (!fenceSaved.Succeeded)
+                    {
+                        syncCoordinator.AbandonUnsent(operation);
+                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 返回 503：无法保存同步在途标记，已阻止下发：" + (fenceSaved.Error ?? "未知保存错误"));
+                        WriteResponse(stream, "503 Service Unavailable", "sync fence persistence failed", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+                    lock (stateLock)
+                    {
+                        lastPageHeartbeatUtc = DateTime.UtcNow;
+                        lastPageId = pageId;
+                        lastPageSessionId = serverSessionId;
+                    }
+                    string resultUrl = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture)
+                        + "/sync-result?operation=" + Uri.EscapeDataString(operation.OperationId)
+                        + "&session=" + Uri.EscapeDataString(serverSessionId)
+                        + "&page=" + Uri.EscapeDataString(pageId)
+                        + "&version=" + operation.Snapshot.ContentVersion.ToString(CultureInfo.InvariantCulture)
+                        + "&hash=" + Uri.EscapeDataString(operation.Snapshot.ContentHash)
+                        + "&code=";
+                    string protocolJson = payload.BuildProtocolJson(operation.OperationId, serverSessionId, pageId, resultUrl);
+                    LogDiagnostic("[拉取] #" + reqNo + " → 200 OK 已下发方案 V" + operation.Snapshot.ContentVersion
+                        + "（摘要 " + ShortId(operation.Snapshot.ContentHash, 12) + "）"
+                        + " | op=" + ShortId(operation.OperationId)
+                        + " | page=" + pageId
+                        + " | Origin=" + reqOrigin
+                        + " | 字节=" + protocolJson.Length);
+                    WriteResponse(stream, "200 OK", protocolJson, "application/json; charset=utf-8", allowedOrigin, allowedHeaders);
                 }
             }
         }
 
-        private static bool TryReadSyncResultCode(string requestLine, out int code)
+        private void HandleSyncResult(NetworkStream stream, NameValueCollection query, string allowedOrigin, string allowedHeaders)
         {
-            code = int.MinValue;
-            const string prefix = "GET /sync-result?code=";
-            if (string.IsNullOrEmpty(requestLine) || !requestLine.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            int code;
+            if (query == null || !int.TryParse(query["code"], out code))
             {
-                return false;
+                WriteResponse(stream, "400 Bad Request", "invalid sync result", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                return;
             }
-            int end = requestLine.IndexOf(' ', prefix.Length);
-            if (end < 0)
+            DateTime now = DateTime.UtcNow;
+            Interlocked.Exchange(ref lastSyncResultCode, code);
+            Interlocked.Exchange(ref lastSyncResultUtcTicks, now.Ticks);
+            string stage = NormalizeSyncStage(query["stage"]);
+            bool timeoutNotice = string.Equals(query["timeout"], "1", StringComparison.Ordinal);
+            bool lateTerminal = string.Equals(query["late"], "1", StringComparison.Ordinal);
+            lock (stateLock)
             {
-                return false;
+                lastSyncResultStage = stage;
             }
-            return int.TryParse(requestLine.Substring(prefix.Length, end - prefix.Length), out code);
+            string operationId = query["operation"];
+            string sessionId = query["session"];
+            string pageId = query["page"];
+            long contentVersion;
+            bool hasVersion = long.TryParse(query["version"], out contentVersion);
+            string contentHash = query["hash"] ?? string.Empty;
+            if (TryHandlePreviousProcessReceipt(stream, operationId, sessionId, pageId, hasVersion, contentVersion,
+                contentHash, code, stage, timeoutNotice, allowedOrigin, allowedHeaders))
+            {
+                return;
+            }
+            SyncOperation active = syncCoordinator.Active;
+            if (string.IsNullOrWhiteSpace(operationId) || string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(pageId) || !hasVersion || active == null)
+            {
+                LogDiagnostic("[拦截] 收到未关联的回执：op=" + ShortId(operationId) + " | page=" + (pageId ?? "空") + " | 阶段=" + stage + " | 码=" + code + "（active=" + (active == null ? "无" : ShortId(active.OperationId)) + "），未计入核对。");
+                WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                return;
+            }
+            string mismatchReason = null;
+            if (!string.Equals(active.OperationId, operationId, StringComparison.Ordinal)) mismatchReason = "operationId不匹配";
+            else if (!string.Equals(active.SessionId, sessionId, StringComparison.Ordinal)) mismatchReason = "sessionId不匹配";
+            else if (!string.Equals(active.PageId, pageId, StringComparison.Ordinal)) mismatchReason = "pageId不匹配";
+            else if (active.Snapshot.ContentVersion != contentVersion) mismatchReason = "版本不一致(期望V" + active.Snapshot.ContentVersion + "/收到V" + contentVersion + ")";
+            else if (!string.Equals(active.Snapshot.ContentHash, contentHash, StringComparison.Ordinal)) mismatchReason = "摘要不一致";
+            if (mismatchReason != null)
+            {
+                LogDiagnostic("[拦截] 收到过期/不匹配回执（" + mismatchReason + "）：op=" + ShortId(operationId) + " | 阶段=" + stage + " | 码=" + code + "，未改变当前操作。");
+                WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                return;
+            }
+
+            UpdateLocalSwitchDiagnostics(query);
+            string switchInfo = FormatSwitchTelemetry(query);
+
+            if (timeoutNotice)
+            {
+                if (code != -4)
+                {
+                    WriteResponse(stream, "400 Bad Request", "invalid timeout result", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                    return;
+                }
+                syncCoordinator.MarkTimedOut(active, stage);
+                PersistTimedOutFence(active);
+                LogDiagnostic("[未生效] 同步超时（>" + SyncOperationTimeout.TotalSeconds + "s）：op=" + ShortId(operationId) + " | V" + contentVersion + " | 阶段=" + stage + switchInfo + "，已保留写入栅栏。");
+                WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                return;
+            }
+            if (lateTerminal)
+            {
+                syncCoordinator.MarkTimedOut(active, stage);
+            }
+            syncCoordinator.Complete(active, code, code != -1 && code != -4, stage);
+            bool accepted = syncCoordinator.AcceptReceipt(new SyncReceipt(operationId, sessionId, pageId, contentVersion, contentHash, code));
+            ClearPersistedSyncFence();
+            if (accepted)
+            {
+                Interlocked.Exchange(ref lastVerifiedSyncResultCode, code);
+                Interlocked.Exchange(ref lastVerifiedSyncResultUtcTicks, now.Ticks);
+                Interlocked.Exchange(ref lastVerifiedContentVersion, contentVersion);
+                lock (stateLock)
+                {
+                    lastVerifiedOperationId = operationId;
+                    lastVerifiedContentHash = contentHash;
+                    lastVerifiedSyncResultStage = stage;
+                }
+                LogDiagnostic("[回执] 已核收 V" + contentVersion + " | op=" + ShortId(operationId) + " | page=" + pageId + " | 阶段=" + stage + " | 码=" + code + "（" + DescribeResultCode(code) + "）" + switchInfo);
+            }
+            else
+            {
+                LogDiagnostic("[拦截] 迟到或失效回执未采纳：op=" + ShortId(operationId) + " | 阶段=" + stage + " | 码=" + code + switchInfo);
+            }
+            WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
         }
 
-        private static void WriteResponse(NetworkStream stream, string status, string body, string contentType)
+        private void UpdateLocalSwitchDiagnostics(NameValueCollection query)
         {
-            byte[] content = Encoding.UTF8.GetBytes(body);
+            if (query == null)
+            {
+                return;
+            }
+            int pureValue;
+            if (int.TryParse(query["pure"], out pureValue) && (pureValue == 0 || pureValue == 1))
+            {
+                Interlocked.Exchange(ref lastPagePureMode, pureValue);
+            }
+            int annValue;
+            if (int.TryParse(query["ann"], out annValue) && (annValue == 0 || annValue == 1))
+            {
+                Interlocked.Exchange(ref lastPageAnnounceEnabled, annValue);
+            }
+        }
+
+        public static bool TryResolveAllowedOriginForTesting(string originHeader, out string allowedOrigin)
+        {
+            return TryResolveAllowedOrigin(originHeader, out allowedOrigin);
+        }
+
+        private static bool TryResolveAllowedOrigin(string originHeader, out string allowedOrigin)
+        {
+            if (string.IsNullOrWhiteSpace(originHeader))
+            {
+                allowedOrigin = DefaultAllowedOrigin;
+                return true;
+            }
+            string candidate = originHeader.Trim();
+            Uri uri;
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out uri))
+            {
+                allowedOrigin = DefaultAllowedOrigin;
+                return false;
+            }
+            string host = (uri.Host ?? string.Empty).ToLowerInvariant();
+            bool isHttpsWeGame = string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+                && (host == "wegame.com.cn"
+                    || host.EndsWith(".wegame.com.cn", StringComparison.Ordinal)
+                    || host == "gtimg.com"
+                    || host.EndsWith(".gtimg.com", StringComparison.Ordinal)
+                    || host.EndsWith(".qq.com", StringComparison.Ordinal));
+            bool isLocalhost = (string.Equals(uri.Scheme, "http", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                && (host == "127.0.0.1" || host == "localhost");
+            if (!isHttpsWeGame && !isLocalhost)
+            {
+                allowedOrigin = DefaultAllowedOrigin;
+                return false;
+            }
+            allowedOrigin = uri.GetLeftPart(UriPartial.Authority);
+            return true;
+        }
+
+        private static bool IsAllowedLoopbackHost(string hostHeader)
+        {
+            if (string.IsNullOrWhiteSpace(hostHeader))
+            {
+                return true;
+            }
+            string trimmed = hostHeader.Trim();
+            string hostOnly = trimmed;
+            if (trimmed.StartsWith("[", StringComparison.Ordinal))
+            {
+                int close = trimmed.IndexOf(']');
+                hostOnly = close > 0 ? trimmed.Substring(0, close + 1) : trimmed;
+            }
+            else
+            {
+                int colon = trimmed.IndexOf(':');
+                if (colon > 0)
+                {
+                    hostOnly = trimmed.Substring(0, colon);
+                }
+            }
+            return string.Equals(hostOnly, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(hostOnly, "localhost", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(hostOnly, "[::1]", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string BuildAllowedHeaders(string requestedHeaders)
+        {
+            if (string.IsNullOrWhiteSpace(requestedHeaders))
+            {
+                return DefaultAllowedHeaders;
+            }
+            StringBuilder clean = new StringBuilder();
+            foreach (char c in requestedHeaders)
+            {
+                if (c == '\r' || c == '\n')
+                {
+                    continue;
+                }
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '-' || c == '_' || c == ',' || c == ' ')
+                {
+                    clean.Append(c);
+                }
+            }
+            string extra = clean.ToString().Trim();
+            return extra.Length == 0 ? DefaultAllowedHeaders : DefaultAllowedHeaders + ", " + extra;
+        }
+
+        private static string NormalizeSyncStage(string value)
+        {
+            switch (value)
+            {
+                case "query":
+                case "login":
+                case "read":
+                case "decode":
+                case "save":
+                case "readback":
+                case "compare":
+                case "verified":
+                    return value;
+                default:
+                    return "unknown";
+            }
+        }
+
+        private PhrasePersistenceResult PersistSyncFence(SyncOperation operation)
+        {
+            if (string.IsNullOrWhiteSpace(syncFencePath))
+            {
+                return PhrasePersistenceResult.Success(syncFencePath, 0);
+            }
+            lock (syncFenceLock)
+            {
+                PhrasePersistenceResult saved = SyncFenceStore.Save(syncFencePath, serverSessionId, operation);
+                if (!saved.Succeeded)
+                {
+                    syncFenceStoreBlocked = true;
+                }
+                return saved;
+            }
+        }
+
+        private void PersistTimedOutFence(SyncOperation operation)
+        {
+            if (string.IsNullOrWhiteSpace(syncFencePath))
+            {
+                return;
+            }
+            lock (syncFenceLock)
+            {
+                PhrasePersistenceResult saved = SyncFenceStore.Save(syncFencePath, serverSessionId, operation);
+                if (!saved.Succeeded)
+                {
+                    syncFenceStoreBlocked = true;
+                    LogDiagnostic("同步超时状态无法更新到本地记录，仍保持写入阻止：" + (saved.Error ?? "未知保存错误"));
+                }
+            }
+        }
+
+        private void ClearPersistedSyncFence()
+        {
+            if (string.IsNullOrWhiteSpace(syncFencePath))
+            {
+                return;
+            }
+            lock (syncFenceLock)
+            {
+                PhrasePersistenceResult cleared = SyncFenceStore.Clear(syncFencePath);
+                if (!cleared.Succeeded)
+                {
+                    syncFenceStoreBlocked = true;
+                    LogDiagnostic("旧同步请求已结束，但本地在途标记清除失败；新的写入保持阻止：" + (cleared.Error ?? "未知保存错误"));
+                    return;
+                }
+                syncFenceStoreBlocked = false;
+            }
+        }
+
+        private bool IsPersistentSyncFenceBlocked(out string reason)
+        {
+            lock (syncFenceLock)
+            {
+                if (syncFenceLoadError != null)
+                {
+                    reason = "同步在途记录无法验证，已暂停新写入并保留文件供诊断：" + syncFenceLoadError;
+                    return true;
+                }
+                if (previousProcessFence != null)
+                {
+                    if (previousProcessFence.StartedUtcTicks > 0)
+                    {
+                        DateTime started = new DateTime(previousProcessFence.StartedUtcTicks, DateTimeKind.Utc);
+                        DateTime now = utcNow();
+                        if (now > started && (now - started) > SyncFenceStore.DefaultCrossSessionLease)
+                        {
+                            PhrasePersistenceResult expiredClear = SyncFenceStore.Clear(syncFencePath);
+                            if (expiredClear.Succeeded)
+                            {
+                                previousProcessFence = null;
+                                syncFenceStoreBlocked = false;
+                                LogDiagnostic("重启前未决同步请求已超过最大租约，自动解除陈旧写入栅栏。");
+                                reason = null;
+                                return false;
+                            }
+                        }
+                    }
+                    reason = "发现工具重启前尚未结束的同步请求，结果未知；等待原页面终态回执或退出 WeGame 后恢复写入。";
+                    return true;
+                }
+                if (syncFenceStoreBlocked)
+                {
+                    PhrasePersistenceResult cleared = SyncFenceStore.Clear(syncFencePath);
+                    if (!cleared.Succeeded)
+                    {
+                        reason = "本地同步在途标记无法安全更新，已阻止新写入：" + (cleared.Error ?? "未知保存错误");
+                        return true;
+                    }
+                    syncFenceStoreBlocked = false;
+                }
+                reason = null;
+                return false;
+            }
+        }
+
+        private bool TryHandlePreviousProcessReceipt(NetworkStream stream, string operationId, string sessionId, string pageId,
+            bool hasVersion, long contentVersion, string contentHash, int code, string stage, bool timeoutNotice,
+            string allowedOrigin, string allowedHeaders)
+        {
+            lock (syncFenceLock)
+            {
+                if (syncFenceLoadError != null)
+                {
+                    LogDiagnostic("收到同步回执，但本地旧在途记录不可解析，未据此解除写入阻止。");
+                    WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                    return true;
+                }
+                if (previousProcessFence == null)
+                {
+                    return false;
+                }
+                SyncFenceRecord fence = previousProcessFence;
+                bool matches = hasVersion
+                    && string.Equals(fence.OperationId, operationId, StringComparison.Ordinal)
+                    && string.Equals(fence.SessionId, sessionId, StringComparison.Ordinal)
+                    && string.Equals(fence.PageId, pageId, StringComparison.Ordinal)
+                    && fence.ContentVersion == contentVersion
+                    && string.Equals(fence.ContentHash, contentHash, StringComparison.Ordinal);
+                if (!matches)
+                {
+                    LogDiagnostic("收到旧会话或不匹配的回执，未解除重启前的同步写入栅栏。");
+                    WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                    return true;
+                }
+                if (timeoutNotice)
+                {
+                    if (code != -4)
+                    {
+                        WriteResponse(stream, "400 Bad Request", "invalid timeout result", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return true;
+                    }
+                    fence.TimedOut = true;
+                    fence.Stage = stage;
+                    PhrasePersistenceResult saved = SyncFenceStore.Save(syncFencePath, fence);
+                    if (!saved.Succeeded)
+                    {
+                        syncFenceStoreBlocked = true;
+                        LogDiagnostic("旧同步请求仍未结束，超时阶段无法更新到磁盘；继续阻止新写入。 ");
+                    }
+                    else
+                    {
+                        LogDiagnostic("重启前同步请求仍未结束，阶段=" + stage + "，结果未知。 ");
+                    }
+                    WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                    return true;
+                }
+                PhrasePersistenceResult cleared = SyncFenceStore.Clear(syncFencePath);
+                if (cleared.Succeeded)
+                {
+                    previousProcessFence = null;
+                    syncFenceStoreBlocked = false;
+                    LogDiagnostic("收到重启前操作的匹配终态回执，阶段=" + stage + "，错误码=" + code + "；已解除旧栅栏但不恢复旧成功状态。 ");
+                }
+                else
+                {
+                    syncFenceStoreBlocked = true;
+                    LogDiagnostic("收到重启前操作的终态回执，但本地在途标记清除失败；继续阻止新写入。 ");
+                }
+                WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                return true;
+            }
+        }
+
+        private static string GetRequestTarget(string requestLine)
+        {
+            string[] parts = requestLine.Split(new char[] { ' ' }, 3, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? parts[1] : string.Empty;
+        }
+
+        private static void ParseRequestTarget(string target, out string path, out NameValueCollection query)
+        {
+            int question = target == null ? -1 : target.IndexOf('?');
+            path = question < 0 ? (target ?? string.Empty) : target.Substring(0, question);
+            string rawQuery = question < 0 ? string.Empty : target.Substring(question + 1);
+            query = HttpUtility.ParseQueryString(rawQuery);
+        }
+
+        private static DateTime ReadUtcTicks(long ticks)
+        {
+            return ticks <= 0 ? DateTime.MinValue : new DateTime(ticks, DateTimeKind.Utc);
+        }
+
+        private static string SanitizeForLog(string value, int maxLen = 120)
+        {
+            if (string.IsNullOrEmpty(value)) return "空";
+            StringBuilder sb = new StringBuilder(Math.Min(value.Length, maxLen));
+            for (int i = 0; i < value.Length && sb.Length < maxLen; i++)
+            {
+                char c = value[i];
+                sb.Append(c < 32 || c == 127 ? ' ' : c);
+            }
+            string result = sb.ToString().Trim();
+            if (value.Length > maxLen) result += "…";
+            return result.Length == 0 ? "空" : result;
+        }
+
+        private static string ShortId(string value, int len = 8)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "空";
+            return value.Length <= len ? value : value.Substring(0, len);
+        }
+
+        private static string FormatSwitchTelemetry(NameValueCollection query)
+        {
+            if (query == null) return string.Empty;
+            string pure = query["pure"];
+            string ann = query["ann"];
+            if (string.IsNullOrEmpty(pure) && string.IsNullOrEmpty(ann)) return string.Empty;
+            string pText = pure == "1" ? "纯净模式=开" : (pure == "0" ? "纯净模式=关" : "纯净模式=未报");
+            string aText = ann == "1" ? "喊话开关=开" : (ann == "0" ? "喊话开关=关" : "喊话开关=未报");
+            return " | " + pText + " / " + aText;
+        }
+
+        private static string DescribeResultCode(int code)
+        {
+            if (code == 0) return "保存并回读一致";
+            if (code == Patcher.NoSaveNeededResultCode) return "云端内容已一致，跳过保存";
+            if (code == Patcher.ReadbackMismatchResultCode) return "保存返回0但回读内容不一致";
+            if (code == -4) return "操作超时结果未知";
+            if (code == -1) return "页面脚本异常或接口拒绝";
+            return "WeGame接口错误码";
+        }
+
+        private void LogDiagnostic(string message)
+        {
+            Action<string> sink = DiagnosticSink;
+            if (sink != null)
+            {
+                try
+                {
+                    sink(message);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void WriteResponse(NetworkStream stream, string status, string body, string contentType, string allowOrigin, string allowHeaders)
+        {
+            byte[] content = Encoding.UTF8.GetBytes(body ?? string.Empty);
             string headers = "HTTP/1.1 " + status + "\r\n"
                 + "Content-Type: " + contentType + "\r\n"
                 + "Content-Length: " + content.Length + "\r\n"
                 + "Cache-Control: no-store\r\n"
-                + "Access-Control-Allow-Origin: https://wegame.gtimg.com\r\n"
+                + "Access-Control-Allow-Origin: " + (string.IsNullOrWhiteSpace(allowOrigin) ? DefaultAllowedOrigin : allowOrigin) + "\r\n"
                 + "Access-Control-Allow-Methods: GET, OPTIONS\r\n"
-                + "Access-Control-Allow-Headers: Content-Type, X-Requested-With, Access-Control-Request-Private-Network\r\n"
+                + "Access-Control-Allow-Headers: " + (string.IsNullOrWhiteSpace(allowHeaders) ? DefaultAllowedHeaders : allowHeaders) + "\r\n"
                 + "Access-Control-Allow-Private-Network: true\r\n"
+                + "Access-Control-Max-Age: 600\r\n"
+                + "Access-Control-Expose-Headers: X-WG-Session, X-WG-Operation\r\n"
                 + "Vary: Origin\r\n"
                 + "Connection: close\r\n\r\n";
             byte[] headerBytes = Encoding.ASCII.GetBytes(headers);

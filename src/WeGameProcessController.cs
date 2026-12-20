@@ -7,6 +7,120 @@ namespace WeGameShoutTool
 {
     public static class WeGameProcessController
     {
+        private static readonly string[] GameProcessNames = new string[] { "LeagueClient", "LeagueClientUx", "LeagueClientUxRender", "League of Legends" };
+        private static readonly string[] UpdateProcessNames = new string[] { "wegame_update", "wegameupdate", "WeGameSetup", "TencentWeGameUpdate" };
+
+        public static bool IsGameClientRunningForTesting()
+        {
+            bool running;
+            string error;
+            if (!TryCheckAnyProcess(GameProcessNames, CountProcessesByName, out running, out error))
+            {
+                throw new InvalidOperationException("无法确认英雄联盟客户端进程状态：" + error);
+            }
+            return running;
+        }
+
+        public static bool IsWeGameUpdatingForTesting()
+        {
+            bool updating;
+            string error;
+            if (!TryCheckAnyProcess(UpdateProcessNames, CountProcessesByName, out updating, out error))
+            {
+                throw new InvalidOperationException("无法确认 WeGame 更新进程状态：" + error);
+            }
+            return updating;
+        }
+
+        public static bool TryCheckRuntimeProcesses(out bool gameRunning, out bool updateRunning, out string error)
+        {
+            return TryCheckRuntimeProcesses(CountProcessesByName, out gameRunning, out updateRunning, out error);
+        }
+
+        public static void EnsureRuntimeProcessesIdle()
+        {
+            EnsureRuntimeProcessesIdle(CountProcessesByName);
+        }
+
+        private static bool TryCheckRuntimeProcesses(
+            Func<string, int> processCount,
+            out bool gameRunning,
+            out bool updateRunning,
+            out string error)
+        {
+            gameRunning = false;
+            updateRunning = false;
+            error = null;
+            if (!TryCheckAnyProcess(GameProcessNames, processCount, out gameRunning, out error))
+            {
+                return false;
+            }
+            return TryCheckAnyProcess(UpdateProcessNames, processCount, out updateRunning, out error);
+        }
+
+        private static void EnsureRuntimeProcessesIdle(Func<string, int> processCount)
+        {
+            bool gameRunning;
+            bool updateRunning;
+            string error;
+            if (!TryCheckRuntimeProcesses(processCount, out gameRunning, out updateRunning, out error))
+            {
+                throw new InvalidOperationException("无法确认游戏或 WeGame 更新进程状态，已停止进程操作与缓存修改。原因：" + error);
+            }
+            if (gameRunning)
+            {
+                throw new InvalidOperationException("检测到英雄联盟客户端正在运行，已停止进程操作与缓存修改。");
+            }
+            if (updateRunning)
+            {
+                throw new InvalidOperationException("检测到 WeGame 正在更新，已停止进程操作与缓存修改。");
+            }
+        }
+
+        private static bool TryCheckAnyProcess(string[] names, Func<string, int> processCount, out bool found, out string error)
+        {
+            found = false;
+            error = null;
+            if (processCount == null)
+            {
+                error = "进程查询不可用。";
+                return false;
+            }
+            try
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (processCount(names[i]) > 0)
+                    {
+                        found = true;
+                        return true;
+                    }
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.GetType().Name + "：" + ex.Message;
+                return false;
+            }
+        }
+
+        private static int CountProcessesByName(string name)
+        {
+            Process[] processes = Process.GetProcessesByName(name);
+            try
+            {
+                return processes.Length;
+            }
+            finally
+            {
+                for (int i = 0; i < processes.Length; i++)
+                {
+                    processes[i].Dispose();
+                }
+            }
+        }
+
         public static int[] SelectVerifiedProcessIdsForTesting(string executablePath, int[] processIds, string[] processPaths)
         {
             if (processIds == null || processPaths == null || processIds.Length != processPaths.Length)
@@ -36,46 +150,14 @@ namespace WeGameShoutTool
 
         public static void CloseVerifiedProcesses(string executablePath, Action<string> report)
         {
+            EnsureRuntimeProcessesIdle();
             string expected = NormalizeWeGameExecutable(executablePath, true);
-            List<Process> targets = new List<Process>();
-            bool sawNamedProcess = false;
+            string installRoot = Path.GetDirectoryName(expected);
+            string[] processNames = new string[] { "wegame", "wegame_env", "pallas", "browser", "qbcore_cache_browser", "WeGameOverlayHost" };
+
+            List<Process> targets = CollectVerifiedProcesses(installRoot, processNames, report, out bool sawNamedProcess);
             try
             {
-                string installRoot = Path.GetDirectoryName(expected);
-                string[] processNames = new string[] { "wegame", "wegame_env", "pallas", "browser" };
-                foreach (string processName in processNames)
-                {
-                    foreach (Process process in Process.GetProcessesByName(processName))
-                    {
-                        sawNamedProcess = true;
-                        bool keep = false;
-                        try
-                        {
-                            string candidate = process.MainModule == null ? null : process.MainModule.FileName;
-                            keep = IsUnderDirectory(candidate, installRoot);
-                            if (report != null)
-                            {
-                                report("进程检查：" + processName + "，PID=" + process.Id + "，路径=" + (candidate ?? "无法读取") + "，属于当前WeGame=" + keep + "。");
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            if (report != null)
-                            {
-                                report("进程检查失败：" + processName + "，PID=" + process.Id + "，" + ex.GetType().Name + "：" + ex.Message);
-                            }
-                        }
-                        if (keep)
-                        {
-                            targets.Add(process);
-                        }
-                        else
-                        {
-                            process.Dispose();
-                        }
-                    }
-                }
-
                 if (targets.Count == 0)
                 {
                     if (sawNamedProcess)
@@ -91,31 +173,69 @@ namespace WeGameShoutTool
 
                 if (report != null)
                 {
-                    report("正在关闭 WeGame。");
+                    report("正在请求 WeGame 正常退出。");
                 }
                 foreach (Process process in targets)
                 {
                     try
                     {
-                        process.CloseMainWindow();
+                        if (string.Equals(process.ProcessName, "wegame", StringComparison.OrdinalIgnoreCase)
+                            && process.MainWindowHandle != IntPtr.Zero)
+                        {
+                            process.CloseMainWindow();
+                        }
                     }
                     catch
                     {
                     }
                 }
+
+                Stopwatch waitTimer = Stopwatch.StartNew();
+                while (waitTimer.ElapsedMilliseconds < 6000)
+                {
+                    bool anyAlive = false;
+                    foreach (Process process in targets)
+                    {
+                        try
+                        {
+                            if (!process.HasExited)
+                            {
+                                anyAlive = true;
+                                break;
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                    if (!anyAlive)
+                    {
+                        break;
+                    }
+                    System.Threading.Thread.Sleep(200);
+                }
+
+                foreach (Process process in targets)
+                {
+                    process.Dispose();
+                }
+                targets.Clear();
+
+                bool secondPassSaw;
+                targets = CollectVerifiedProcesses(installRoot, processNames, report, out secondPassSaw);
+                if (targets.Count == 0 && secondPassSaw && report != null)
+                {
+                    report("注意：二次检查发现同名进程但无法读取路径，请留意是否存在残留子进程。");
+                }
                 foreach (Process process in targets)
                 {
                     try
                     {
                         if (!process.HasExited)
                         {
-                            process.WaitForExit(2500);
-                        }
-                        if (!process.HasExited)
-                        {
                             if (report != null)
                             {
-                                report("进程未正常退出，准备强制结束：PID=" + process.Id + "，名称=" + process.ProcessName + "。");
+                                report("残余进程尚未退出，准备结束：PID=" + process.Id + "，名称=" + process.ProcessName + "。");
                             }
                             process.Kill();
                             process.WaitForExit(8000);
@@ -147,8 +267,75 @@ namespace WeGameShoutTool
             }
         }
 
+        public static void WaitForFileWritable(string filePath, int timeoutMilliseconds)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return;
+            }
+            Stopwatch timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < timeoutMilliseconds)
+            {
+                try
+                {
+                    using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        return;
+                    }
+                }
+                catch (IOException)
+                {
+                    System.Threading.Thread.Sleep(150);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static List<Process> CollectVerifiedProcesses(string installRoot, string[] processNames, Action<string> report, out bool sawNamedProcess)
+        {
+            List<Process> targets = new List<Process>();
+            sawNamedProcess = false;
+            foreach (string processName in processNames)
+            {
+                foreach (Process process in Process.GetProcessesByName(processName))
+                {
+                    sawNamedProcess = true;
+                    bool keep = false;
+                    try
+                    {
+                        string candidate = process.MainModule == null ? null : process.MainModule.FileName;
+                        keep = IsUnderDirectory(candidate, installRoot);
+                        if (report != null)
+                        {
+                            report("进程检查：" + processName + "，PID=" + process.Id + "，路径=" + (candidate ?? "无法读取") + "，属于当前WeGame=" + keep + "。");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (report != null)
+                        {
+                            report("进程检查失败：" + processName + "，PID=" + process.Id + "，" + ex.GetType().Name + "：" + ex.Message);
+                        }
+                    }
+                    if (keep)
+                    {
+                        targets.Add(process);
+                    }
+                    else
+                    {
+                        process.Dispose();
+                    }
+                }
+            }
+            return targets;
+        }
+
         public static void StartVerified(string executablePath, Action<string> report)
         {
+            EnsureRuntimeProcessesIdle();
             string expected = NormalizeWeGameExecutable(executablePath, true);
             ProcessStartInfo startInfo = new ProcessStartInfo
             {

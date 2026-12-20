@@ -10,6 +10,7 @@ custom-templates*.json
 # Generated binaries and archives
 *.exe
 *.dll
+!lib/webview2/*.dll
 *.pdb
 *.zip
 

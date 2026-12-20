@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <!-- Apple classic blue squircle gradient -->
+    <linearGradient id="bgGrad" x1="120" y1="64" x2="904" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3BA2FF"/>
+      <stop offset="48%" stop-color="#0071E3"/>
+      <stop offset="100%" stop-color="#004BA8"/>
+    </linearGradient>
+    <!-- Subtle top glossy sheen -->
+    <radialGradient id="topGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(360 170) rotate(68) scale(520 680)">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Bubble soft surface gradient -->
+    <linearGradient id="bubbleGrad" x1="512" y1="246" x2="512" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EDF5FF"/>
+    </linearGradient>
+    <!-- Pulse bars gradient -->
+    <linearGradient id="barGrad" x1="512" y1="362" x2="512" y2="626" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E8BFF"/>
+      <stop offset="100%" stop-color="#005EC7"/>
+    </linearGradient>
+    <!-- Soft shadow for bubble -->
+    <filter id="bubbleShadow" x="150" y="210" width="724" height="650" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#002D72" flood-opacity="0.30"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#003D99" flood-opacity="0.16"/>
+    </filter>
+    <!-- Inner subtle inset stroke clip -->
+    <clipPath id="sqClip">
+      <rect x="44" y="44" width="936" height="936" rx="220" ry="220"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main squircle body -->
+  <g clip-path="url(#sqClip)">
+    <rect x="44" y="44" width="936" height="936" fill="url(#bgGrad)"/>
+    <rect x="44" y="44" width="936" height="936" fill="url(#topGlow)"/>
+    <!-- Crisp inner highlight rim -->
+    <rect x="52" y="52" width="920" height="920" rx="212" ry="212" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="10"/>
+    <rect x="46" y="46" width="932" height="932" rx="218" ry="218" stroke="#003780" stroke-opacity="0.18" stroke-width="4"/>
+  </g>
+
+  <!-- Crisp pure-white rounded speech bubble with smooth Apple tail -->
+  <g filter="url(#bubbleShadow)">
+    <path d="M512 248C667.744 248 794 353.392 794 483.4C794 613.408 667.744 718.8 512 718.8C478.2 718.8 445.7 713.8 415.6 704.6C382.2 735.8 331.4 764.8 273.5 777.8C262.4 780.3 255.1 767.4 262.6 758.8C287.8 729.8 308.6 692.6 317.4 657.6C263.4 614.4 230 552.3 230 483.4C230 353.392 356.256 248 512 248Z" fill="url(#bubbleGrad)"/>
+  </g>
+
+  <!-- Three balanced acoustic pulse bars inside the bubble -->
+  <rect x="394" y="424" width="54" height="128" rx="27" fill="url(#barGrad)"/>
+  <rect x="485" y="366" width="54" height="244" rx="27" fill="url(#barGrad)"/>
+  <rect x="576" y="408" width="54" height="160" rx="27" fill="url(#barGrad)"/>
+</svg>
