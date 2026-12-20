@@ -22,6 +22,8 @@ namespace WeGameShoutTool
         private const string WpfDllResource = "WeGameShoutTool.lib.Microsoft.Web.WebView2.Wpf.dll";
         private const string SafetyRulesResource = "WeGameShoutTool.data.safety-rules.v1.json";
         private const string TemplatesResource = "WeGameShoutTool.data.templates.v5.json";
+        private const string SevenZipExeResource = "WeGameShoutTool.runtime.7z.exe";
+        private const string SevenZipDllResource = "WeGameShoutTool.runtime.7z.dll";
 
         private static readonly object CrashLock = new object();
         private static int crashReported;
@@ -107,6 +109,56 @@ namespace WeGameShoutTool
             catch
             {
                 return File.Exists(targetPath) ? targetPath : preferredPath;
+            }
+        }
+
+        public static string ResolveSevenZipExecutable()
+        {
+            string besideExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "7z.exe");
+            string besideDll = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "7z.dll");
+            if (File.Exists(besideExe) && File.Exists(besideDll))
+            {
+                return besideExe;
+            }
+
+            string targetDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WeGameShoutTool",
+                "runtime",
+                ToolCompatibility.ToolVersion);
+            string targetExe = Path.Combine(targetDir, "7z.exe");
+            string targetDll = Path.Combine(targetDir, "7z.dll");
+            try
+            {
+                Directory.CreateDirectory(targetDir);
+                ExtractResourceIfNeeded(SevenZipExeResource, targetExe);
+                ExtractResourceIfNeeded(SevenZipDllResource, targetDll);
+                if (File.Exists(targetExe) && File.Exists(targetDll))
+                {
+                    return targetExe;
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteBreadcrumb("ResolveSevenZipExecutable failed: " + ex.Message);
+            }
+            return besideExe;
+        }
+
+        private static void ExtractResourceIfNeeded(string resourceName, string targetPath)
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream stream = asm.GetManifestResourceStream(resourceName))
+            {
+                if (stream == null) return;
+                if (File.Exists(targetPath) && new FileInfo(targetPath).Length == stream.Length) return;
+                string tmp = targetPath + ".tmp";
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    stream.CopyTo(fs);
+                }
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+                File.Move(tmp, targetPath);
             }
         }
 

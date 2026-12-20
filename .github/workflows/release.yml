@@ -19,11 +19,12 @@ jobs:
       - name: Build standalone EXE and portable ZIP
         shell: pwsh
         run: |
-          $tag = if ("${{ github.ref_name }}".StartsWith("v")) { "${{ github.ref_name }}" } else { "v6.28" }
+          $tag = if ("${{ github.ref_name }}".StartsWith("v")) { "${{ github.ref_name }}" } else { "v6.29" }
           $csc = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find "MSBuild\Current\Bin\Roslyn\csc.exe" | Select-Object -First 1
           if (-not $csc) { throw "Roslyn csc.exe not found" }
           $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
           $wv2 = Join-Path $PWD "lib\webview2"
+          $rt = Join-Path $PWD "lib\runtime"
           $dist = Join-Path $PWD "dist"
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           $outExe = Join-Path $dist "WAGAME喊话自定义工具-$tag.exe"
@@ -40,6 +41,8 @@ jobs:
             /resource:"$wv2\Microsoft.Web.WebView2.Wpf.dll,WeGameShoutTool.lib.Microsoft.Web.WebView2.Wpf.dll" `
             /resource:"$PWD\data\safety-rules.v1.json,WeGameShoutTool.data.safety-rules.v1.json" `
             /resource:"$PWD\data\templates.v5.json,WeGameShoutTool.data.templates.v5.json" `
+            /resource:"$rt\7z.exe,WeGameShoutTool.runtime.7z.exe" `
+            /resource:"$rt\7z.dll,WeGameShoutTool.runtime.7z.dll" `
             /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
             /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Management.dll /r:System.Xaml.dll `
             /r:"$wpf\PresentationFramework.dll" /r:"$wpf\PresentationCore.dll" /r:"$wpf\WindowsBase.dll" `

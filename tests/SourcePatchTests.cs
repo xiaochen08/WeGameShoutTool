@@ -96,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.28.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.28.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.29.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.29.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -738,7 +738,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.28", "tool version is centralized at 6.28");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.29", "tool version is centralized at 6.29");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })

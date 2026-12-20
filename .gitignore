@@ -11,6 +11,8 @@ custom-templates*.json
 *.exe
 *.dll
 !lib/webview2/*.dll
+!lib/runtime/7z.exe
+!lib/runtime/7z.dll
 *.pdb
 *.zip
 

@@ -708,7 +708,7 @@ namespace WeGameShoutTool
             report("选中当前主缓存：" + primarySelected.Path + (targetsToPatch.Count > 1 ? "（共 " + targetsToPatch.Count + " 个活跃缓存目录将同步更新）" : string.Empty));
             ReportProgress(progress, 35, "生成补丁");
 
-            string sevenZip = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "7z.exe");
+            string sevenZip = StartupGuard.ResolveSevenZipExecutable();
             bool anyWritten = false;
             foreach (CacheCandidate target in targetsToPatch)
             {
