@@ -200,6 +200,11 @@ namespace WeGameShoutTool
             }
         }
 
+        public static void EnsureNativeWebView2LoaderPublic()
+        {
+            EnsureNativeWebView2Loader();
+        }
+
         private static void EnsureNativeWebView2Loader()
         {
             try

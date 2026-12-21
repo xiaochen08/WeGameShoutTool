@@ -257,14 +257,37 @@ namespace WeGameShoutTool.Ui
                 Margin = new Thickness(20, 0, 18, 0),
                 Background = Brushes.Transparent
             };
+            UIElement brandVisual = null;
+            try
+            {
+                using (System.IO.Stream iconStream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("WeGameShoutTool.assets.app.ico"))
+                {
+                    if (iconStream != null)
+                    {
+                        brandVisual = new Image
+                        {
+                            Source = System.Windows.Media.Imaging.BitmapFrame.Create(
+                                iconStream,
+                                System.Windows.Media.Imaging.BitmapCreateOptions.None,
+                                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad),
+                            Width = 24,
+                            Height = 24,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Margin = new Thickness(0, 0, 8, 0)
+                        };
+                    }
+                }
+            }
+            catch { }
             brandIconGlyph = (Path)AppleIcons.Create(AppleIcons.Bolt, 12.5, Brushes.White, 1.9);
             brandIcon = new Border
             {
-                Width = 22,
-                Height = 22,
-                CornerRadius = new CornerRadius(6),
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(7),
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
+                Background = new LinearGradientBrush(Color.FromRgb(59, 162, 255), Color.FromRgb(0, 75, 168), 60),
                 Child = brandIconGlyph
             };
             brandTitle = new TextBlock
@@ -282,7 +305,7 @@ namespace WeGameShoutTool.Ui
                 VerticalAlignment = VerticalAlignment.Center
             };
             brandVer.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-            brandPanel.Children.Add(brandIcon);
+            brandPanel.Children.Add(brandVisual ?? (UIElement)brandIcon);
             brandPanel.Children.Add(brandTitle);
             brandPanel.Children.Add(brandVer);
             navGrid.Children.Add(brandPanel);

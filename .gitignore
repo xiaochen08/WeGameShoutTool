@@ -13,6 +13,7 @@ custom-templates*.json
 !lib/webview2/*.dll
 !lib/runtime/7z.exe
 !lib/runtime/7z.dll
+!lib/runtime/MicrosoftEdgeWebView2Setup.exe
 *.pdb
 *.zip
 

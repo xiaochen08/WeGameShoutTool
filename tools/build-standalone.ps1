@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$VersionTag = "v6.29"
+  [string]$VersionTag = "v6.30"
 )
 $ErrorActionPreference = "Stop"
 
@@ -24,6 +24,7 @@ $sources = Get-ChildItem -Recurse (Join-Path $root "src") -Filter "*.cs" | Selec
   /resource:"$root\data\templates.v5.json,WeGameShoutTool.data.templates.v5.json" `
   /resource:"$rt\7z.exe,WeGameShoutTool.runtime.7z.exe" `
   /resource:"$rt\7z.dll,WeGameShoutTool.runtime.7z.dll" `
+  /resource:"$rt\MicrosoftEdgeWebView2Setup.exe,WeGameShoutTool.runtime.MicrosoftEdgeWebView2Setup.exe" `
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
   /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Management.dll /r:System.Xaml.dll `
   /r:"$wpf\PresentationFramework.dll" /r:"$wpf\PresentationCore.dll" /r:"$wpf\WindowsBase.dll" `

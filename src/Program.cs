@@ -94,14 +94,14 @@ namespace WeGameShoutTool
                 };
 
                 string webView2Version;
-                if (WebView2ShoutWindow.IsRuntimeAvailable(out webView2Version))
+                if (WebView2Bootstrap.EnsureRuntimeOrOfferInstall(out webView2Version))
                 {
                     StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ")");
                     app.Run(new WebView2ShoutWindow());
                 }
                 else
                 {
-                    StartupGuard.WriteBreadcrumb("WebView2 unavailable, falling back to AppleShoutWindow");
+                    StartupGuard.WriteBreadcrumb("WebView2 unavailable after bootstrap, falling back to AppleShoutWindow");
                     app.Run(new AppleShoutWindow());
                 }
             }

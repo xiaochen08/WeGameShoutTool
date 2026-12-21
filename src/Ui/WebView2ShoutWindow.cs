@@ -400,7 +400,14 @@ namespace WeGameShoutTool.Ui
 
         public static bool IsRuntimeAvailable(out string version)
         {
+            string ignored;
+            return IsRuntimeAvailable(out version, out ignored);
+        }
+
+        public static bool IsRuntimeAvailable(out string version, out string error)
+        {
             version = null;
+            error = null;
             try
             {
                 string ver = CoreWebView2Environment.GetAvailableBrowserVersionString();
@@ -409,9 +416,11 @@ namespace WeGameShoutTool.Ui
                     version = ver;
                     return true;
                 }
+                error = "未检测到已安装的 Microsoft Edge WebView2 运行时。";
             }
-            catch
+            catch (Exception ex)
             {
+                error = ex.GetType().Name + ": " + ex.Message;
             }
             return false;
         }
