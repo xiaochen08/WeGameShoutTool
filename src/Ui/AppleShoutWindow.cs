@@ -119,6 +119,10 @@ namespace WeGameShoutTool.Ui
         private bool allowCloseBypass;
         private int logErrorBadgeCount;
         private TrayIconManager trayIcon;
+        private EventHandler themeChangedHandler;
+        private System.Threading.EventWaitHandle showMainEvent;
+        private System.Threading.ManualResetEvent wakeStopEvent;
+        private System.Threading.Thread wakeThread;
 
         public AppleShoutWindow()
         {
@@ -149,14 +153,16 @@ namespace WeGameShoutTool.Ui
             RegisterCommandPaletteItems();
             HookControllerEvents();
 
-            AppleDesignTokens.ThemeChanged += delegate
+            themeChangedHandler = delegate
             {
+                if (allowCloseBypass) return;
                 ApplyShellTheme();
                 AppleWindowChromeHelper.ApplyNativeChrome(this, AppleDesignTokens.CurrentMode);
                 RefreshTemplateView();
                 RefreshLogsView();
                 RefreshAllStateUI();
             };
+            AppleDesignTokens.ThemeChanged += themeChangedHandler;
 
             SourceInitialized += delegate
             {
@@ -171,6 +177,16 @@ namespace WeGameShoutTool.Ui
             Closing += WindowClosingHandler;
             Closed += delegate
             {
+                allowCloseBypass = true;
+                if (themeChangedHandler != null)
+                {
+                    AppleDesignTokens.ThemeChanged -= themeChangedHandler;
+                    themeChangedHandler = null;
+                }
+                try { if (wakeStopEvent != null) wakeStopEvent.Set(); } catch { }
+                try { if (wakeThread != null && wakeThread.IsAlive) wakeThread.Join(300); } catch { }
+                try { if (showMainEvent != null) { showMainEvent.Dispose(); showMainEvent = null; } } catch { }
+                try { if (wakeStopEvent != null) { wakeStopEvent.Dispose(); wakeStopEvent = null; } } catch { }
                 if (trayIcon != null) { trayIcon.Dispose(); trayIcon = null; }
                 controller.Dispose();
             };
@@ -211,6 +227,35 @@ namespace WeGameShoutTool.Ui
                             Close();
                         }));
                     });
+            }
+            catch { }
+            try
+            {
+                showMainEvent = DesktopIntegration.CreateShowMainEvent();
+                wakeStopEvent = new System.Threading.ManualResetEvent(false);
+                wakeThread = new System.Threading.Thread(delegate()
+                {
+                    System.Threading.WaitHandle[] handles = new System.Threading.WaitHandle[] { showMainEvent, wakeStopEvent };
+                    while (true)
+                    {
+                        int idx;
+                        try { idx = System.Threading.WaitHandle.WaitAny(handles); }
+                        catch { return; }
+                        if (idx == 0)
+                        {
+                            try { Dispatcher.BeginInvoke(new Action(RestoreFromTray)); } catch { }
+                        }
+                        else
+                        {
+                            return;
+                        }
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = "WeGameShoutFallbackWakeListener"
+                };
+                wakeThread.Start();
             }
             catch { }
             PreviewKeyDown += HandleGlobalShortcuts;

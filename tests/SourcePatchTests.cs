@@ -96,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.34.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.34.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.35.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.35.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -738,7 +738,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.34", "tool version is centralized at 6.34");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.35", "tool version is centralized at 6.35");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
@@ -983,6 +983,35 @@ internal static class SourcePatchTests
             new Type[] { typeof(string[]), typeof(string), typeof(Action<string>), typeof(Action<int, string>) },
             null);
         Check(capturedPathApply != null, "patch operation accepts the pre-close WeGame path");
+
+        // Regression tests for V6.35 single-file WebView2 assembly location & zero-HWND guard
+        Type startupGuardType = assembly.GetType("WeGameShoutTool.StartupGuard", false);
+        Check(startupGuardType != null, "StartupGuard bootstrapper exists");
+        if (startupGuardType != null)
+        {
+            MethodInfo safeLocalRoot = startupGuardType.GetMethod("GetSafeLocalAppDataRoot", BindingFlags.Public | BindingFlags.Static);
+            Check(safeLocalRoot != null, "StartupGuard exposes safe LocalAppData root resolver");
+            if (safeLocalRoot != null)
+            {
+                string rootVal = (string)safeLocalRoot.Invoke(null, new object[0]);
+                Check(!string.IsNullOrWhiteSpace(rootVal) && Path.IsPathRooted(rootVal), "safe LocalAppData root is always non-empty and rooted");
+            }
+
+            MethodInfo initGuard = startupGuardType.GetMethod("Initialize", BindingFlags.Public | BindingFlags.Static);
+            PropertyInfo loaderFolderProp = startupGuardType.GetProperty("LastNativeLoaderFolder", BindingFlags.Public | BindingFlags.Static);
+            Check(initGuard != null && loaderFolderProp != null, "StartupGuard tracks native WebView2Loader folder");
+            if (initGuard != null && loaderFolderProp != null)
+            {
+                initGuard.Invoke(null, new object[0]);
+                string loaderFolder = (string)loaderFolderProp.GetValue(null, null);
+                Check(!string.IsNullOrWhiteSpace(loaderFolder) && Directory.Exists(loaderFolder) && File.Exists(Path.Combine(loaderFolder, "WebView2Loader.dll")),
+                    "StartupGuard materializes native WebView2Loader.dll into an existing directory");
+
+                Assembly coreAsm = Assembly.Load("Microsoft.Web.WebView2.Core");
+                Check(coreAsm != null && !string.IsNullOrWhiteSpace(coreAsm.Location) && File.Exists(coreAsm.Location),
+                    "single-file resolved Microsoft.Web.WebView2.Core.dll has a real on-disk Assembly.Location (prevents Path.GetDirectoryName empty path crash)");
+            }
+        }
 
         Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : (failures + " TEST(S) FAILED"));
         return failures == 0 ? 0 : 1;

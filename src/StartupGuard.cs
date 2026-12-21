@@ -115,6 +115,37 @@ namespace WeGameShoutTool
             }
         }
 
+        public static string GetSafeLocalAppDataRoot()
+        {
+            try
+            {
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (!string.IsNullOrWhiteSpace(local))
+                {
+                    local = local.Trim().Trim('"');
+                    if (Path.IsPathRooted(local))
+                    {
+                        return local;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            try
+            {
+                string tmp = Path.GetTempPath();
+                if (!string.IsNullOrWhiteSpace(tmp) && Path.IsPathRooted(tmp))
+                {
+                    return tmp.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                }
+            }
+            catch
+            {
+            }
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+
         public static string ResolveSevenZipExecutable()
         {
             string besideExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "7z.exe");
@@ -125,7 +156,7 @@ namespace WeGameShoutTool
             }
 
             string targetDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                GetSafeLocalAppDataRoot(),
                 "WeGameShoutTool",
                 "runtime",
                 ToolCompatibility.ToolVersion);
@@ -222,15 +253,76 @@ namespace WeGameShoutTool
                 }
 
                 string resourceName = null;
+                string dllFileName = null;
                 if (string.Equals(simpleName, "Microsoft.Web.WebView2.Core", StringComparison.OrdinalIgnoreCase))
                 {
                     resourceName = CoreDllResource;
+                    dllFileName = "Microsoft.Web.WebView2.Core.dll";
                 }
                 else if (string.Equals(simpleName, "Microsoft.Web.WebView2.Wpf", StringComparison.OrdinalIgnoreCase))
                 {
                     resourceName = WpfDllResource;
+                    dllFileName = "Microsoft.Web.WebView2.Wpf.dll";
                 }
                 if (resourceName == null) return null;
+
+                // Ensure native WebView2Loader.dll folder is prepared first so managed DLLs
+                // can be extracted into the exact same directory with a valid on-disk Assembly.Location!
+                // (Loading Microsoft.Web.WebView2.Core.dll via Assembly.Load(byte[]) leaves Assembly.Location == "",
+                // causing CoreWebView2Environment.GetAssemblyLocationDirectory() -> Path.GetDirectoryName("")
+                // to throw ArgumentException: "路径的形式不合法。")
+                if (string.IsNullOrEmpty(LastNativeLoaderFolder))
+                {
+                    EnsureNativeWebView2Loader();
+                }
+
+                string besidePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, dllFileName);
+                if (File.Exists(besidePath))
+                {
+                    try
+                    {
+                        Assembly besideLoaded = Assembly.LoadFrom(besidePath);
+                        lock (ResolvedAssemblies)
+                        {
+                            ResolvedAssemblies[simpleName] = besideLoaded;
+                        }
+                        return besideLoaded;
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                string[] candidateDirs = BuildNativeCacheDirectories();
+                foreach (string dir in candidateDirs)
+                {
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    try
+                    {
+                        Directory.CreateDirectory(dir);
+                        string targetDllPath = Path.Combine(dir, dllFileName);
+                        ExtractResourceIfNeeded(resourceName, targetDllPath);
+                        // Also ensure WebView2Loader.dll sits right beside Core.dll in this directory
+                        string companionLoader = Path.Combine(dir, "WebView2Loader.dll");
+                        if (!File.Exists(companionLoader))
+                        {
+                            ExtractResourceIfNeeded(NativeLoaderResource, companionLoader);
+                        }
+                        if (File.Exists(targetDllPath))
+                        {
+                            Assembly diskLoaded = Assembly.LoadFrom(targetDllPath);
+                            lock (ResolvedAssemblies)
+                            {
+                                ResolvedAssemblies[simpleName] = diskLoaded;
+                            }
+                            return diskLoaded;
+                        }
+                    }
+                    catch (Exception diskEx)
+                    {
+                        WriteBreadcrumb("Disk LoadFrom fallback for " + dllFileName + " in " + dir + ": " + diskEx.Message);
+                    }
+                }
 
                 Assembly asm = Assembly.GetExecutingAssembly();
                 using (Stream stream = asm.GetManifestResourceStream(resourceName))
@@ -259,6 +351,32 @@ namespace WeGameShoutTool
             }
         }
 
+        private static string[] BuildNativeCacheDirectories()
+        {
+            System.Collections.Generic.List<string> dirs = new System.Collections.Generic.List<string>(3);
+            if (!string.IsNullOrWhiteSpace(LastNativeLoaderFolder))
+            {
+                dirs.Add(LastNativeLoaderFolder);
+            }
+            string localDir = Path.Combine(GetSafeLocalAppDataRoot(), "WeGameShoutTool", "native", ToolCompatibility.ToolVersion);
+            if (!dirs.Contains(localDir))
+            {
+                dirs.Add(localDir);
+            }
+            try
+            {
+                string tempDir = Path.Combine(Path.GetTempPath(), "WAGAME-Native", ToolCompatibility.ToolVersion);
+                if (!dirs.Contains(tempDir))
+                {
+                    dirs.Add(tempDir);
+                }
+            }
+            catch
+            {
+            }
+            return dirs.ToArray();
+        }
+
         public static void EnsureNativeWebView2LoaderPublic()
         {
             EnsureNativeWebView2Loader();
@@ -266,89 +384,65 @@ namespace WeGameShoutTool
 
         public static string LastNativeLoaderStatus { get; private set; }
 
+        public static string LastNativeLoaderFolder { get; private set; }
+
         private static void EnsureNativeWebView2Loader()
         {
             try
             {
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string besideExe = Path.Combine(baseDir, "WebView2Loader.dll");
-                if (File.Exists(besideExe))
+                string besideCore = Path.Combine(baseDir, "Microsoft.Web.WebView2.Core.dll");
+                if (File.Exists(besideExe) && File.Exists(besideCore))
                 {
                     SetDllDirectory(baseDir);
                     IntPtr h = LoadLibrary(besideExe);
                     LastNativeLoaderStatus = "beside=" + besideExe + " handle=" + h;
-                    if (h != IntPtr.Zero) return;
-                }
-
-                Assembly asm = Assembly.GetExecutingAssembly();
-                using (Stream stream = asm.GetManifestResourceStream(NativeLoaderResource))
-                {
-                    if (stream == null)
+                    if (h != IntPtr.Zero)
                     {
-                        LastNativeLoaderStatus = "embedded resource missing";
+                        LastNativeLoaderFolder = baseDir;
                         return;
                     }
-                    byte[] raw;
-                    using (MemoryStream ms = new MemoryStream())
-                    {
-                        stream.CopyTo(ms);
-                        raw = ms.ToArray();
-                    }
-
-                    string[] cacheDirs = new string[]
-                    {
-                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeGameShoutTool", "native", ToolCompatibility.ToolVersion),
-                        Path.Combine(Path.GetTempPath(), "WAGAME-Native", ToolCompatibility.ToolVersion)
-                    };
-
-                    StringBuilder sb = new StringBuilder();
-                    foreach (string cacheDir in cacheDirs)
-                    {
-                        try
-                        {
-                            Directory.CreateDirectory(cacheDir);
-                            string target = Path.Combine(cacheDir, "WebView2Loader.dll");
-                            if (!File.Exists(target) || new FileInfo(target).Length != raw.Length)
-                            {
-                                string tmp = target + "." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                                try
-                                {
-                                    File.WriteAllBytes(tmp, raw);
-                                    if (File.Exists(target))
-                                    {
-                                        try { File.Replace(tmp, target, null, true); }
-                                        catch
-                                        {
-                                            if (!(File.Exists(target) && new FileInfo(target).Length == raw.Length)) throw;
-                                        }
-                                    }
-                                    else
-                                    {
-                                        File.Move(tmp, target);
-                                    }
-                                }
-                                finally
-                                {
-                                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-                                }
-                            }
-                            SetDllDirectory(cacheDir);
-                            IntPtr h = LoadLibrary(target);
-                            int err = h == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
-                            sb.Append(target).Append(":h=").Append(h).Append(",err=").Append(err).Append("; ");
-                            if (h != IntPtr.Zero)
-                            {
-                                LastNativeLoaderStatus = sb.ToString();
-                                return;
-                            }
-                        }
-                        catch (Exception inner)
-                        {
-                            sb.Append(cacheDir).Append(":ex=").Append(inner.Message).Append("; ");
-                        }
-                    }
-                    LastNativeLoaderStatus = sb.ToString();
                 }
+
+                string[] cacheDirs = new string[]
+                {
+                    Path.Combine(GetSafeLocalAppDataRoot(), "WeGameShoutTool", "native", ToolCompatibility.ToolVersion),
+                    Path.Combine(Path.GetTempPath(), "WAGAME-Native", ToolCompatibility.ToolVersion)
+                };
+
+                StringBuilder sb = new StringBuilder();
+                foreach (string cacheDir in cacheDirs)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(cacheDir);
+                        string target = Path.Combine(cacheDir, "WebView2Loader.dll");
+                        ExtractResourceIfNeeded(NativeLoaderResource, target);
+                        ExtractResourceIfNeeded(CoreDllResource, Path.Combine(cacheDir, "Microsoft.Web.WebView2.Core.dll"));
+                        ExtractResourceIfNeeded(WpfDllResource, Path.Combine(cacheDir, "Microsoft.Web.WebView2.Wpf.dll"));
+                        if (!File.Exists(target))
+                        {
+                            sb.Append(cacheDir).Append(":missing; ");
+                            continue;
+                        }
+                        SetDllDirectory(cacheDir);
+                        IntPtr h = LoadLibrary(target);
+                        int err = h == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                        sb.Append(target).Append(":h=").Append(h).Append(",err=").Append(err).Append("; ");
+                        if (h != IntPtr.Zero)
+                        {
+                            LastNativeLoaderFolder = cacheDir;
+                            LastNativeLoaderStatus = sb.ToString();
+                            return;
+                        }
+                    }
+                    catch (Exception inner)
+                    {
+                        sb.Append(cacheDir).Append(":ex=").Append(inner.Message).Append("; ");
+                    }
+                }
+                LastNativeLoaderStatus = sb.ToString();
             }
             catch (Exception ex)
             {
@@ -362,7 +456,7 @@ namespace WeGameShoutTool
             try
             {
                 string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    GetSafeLocalAppDataRoot(),
                     "WeGameShoutTool");
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, "startup-trace.log");

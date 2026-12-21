@@ -49,11 +49,15 @@ namespace WeGameShoutTool
         static SafetyTextPolicy()
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "safety-rules.v1.json");
-            if (File.Exists(path))
+            string resolved = StartupGuard.EnsureBundledDataFile(
+                path,
+                Path.Combine(StartupGuard.GetSafeLocalAppDataRoot(), "WeGameShoutTool"),
+                "safety-rules.v1.json");
+            if (File.Exists(resolved))
             {
                 try
                 {
-                    LoadRules(path);
+                    LoadRules(resolved);
                 }
                 catch
                 {

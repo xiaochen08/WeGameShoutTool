@@ -49,6 +49,15 @@ namespace WeGameShoutTool
 
         public static TemplateLibrary Load(string path, Func<string, string> safetyCheck)
         {
+            if (!string.IsNullOrWhiteSpace(path)
+                && !File.Exists(path)
+                && string.Equals(Path.GetFileName(path), "templates.v5.json", StringComparison.OrdinalIgnoreCase))
+            {
+                path = StartupGuard.EnsureBundledDataFile(
+                    path,
+                    Path.Combine(StartupGuard.GetSafeLocalAppDataRoot(), "WeGameShoutTool"),
+                    "templates.v5.json");
+            }
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 throw new FileNotFoundException("模板库文件不存在。", path);

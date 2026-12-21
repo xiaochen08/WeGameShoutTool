@@ -106,10 +106,21 @@ namespace WeGameShoutTool.Ui
             }
             window.SourceInitialized += delegate
             {
-                HwndSource source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
-                if (source != null)
+                try
                 {
-                    source.AddHook(WindowProc);
+                    IntPtr hwnd = new WindowInteropHelper(window).Handle;
+                    if (hwnd == IntPtr.Zero)
+                    {
+                        return;
+                    }
+                    HwndSource source = HwndSource.FromHwnd(hwnd);
+                    if (source != null)
+                    {
+                        source.AddHook(WindowProc);
+                    }
+                }
+                catch
+                {
                 }
             };
         }

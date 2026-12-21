@@ -105,17 +105,30 @@ namespace WeGameShoutTool.Ui
             return false;
         }
 
+        private static void AddWebViewSearchRoot(System.Collections.Generic.List<string> list, Environment.SpecialFolder folder, string productDir)
+        {
+            try
+            {
+                string basePath = Environment.GetFolderPath(folder);
+                if (string.IsNullOrWhiteSpace(basePath)) return;
+                basePath = basePath.Trim().Trim('"');
+                if (!Path.IsPathRooted(basePath)) return;
+                list.Add(Path.Combine(basePath, "Microsoft", productDir, "Application"));
+            }
+            catch
+            {
+            }
+        }
+
         public static string FindWebView2FolderOnDisk(out string version)
         {
             version = null;
-            string[] roots = new string[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "EdgeWebView", "Application"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "EdgeWebView", "Application"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "EdgeWebView", "Application"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application")
-            };
+            System.Collections.Generic.List<string> roots = new System.Collections.Generic.List<string>(6);
+            AddWebViewSearchRoot(roots, Environment.SpecialFolder.ProgramFilesX86, "EdgeWebView");
+            AddWebViewSearchRoot(roots, Environment.SpecialFolder.ProgramFiles, "EdgeWebView");
+            AddWebViewSearchRoot(roots, Environment.SpecialFolder.LocalApplicationData, "EdgeWebView");
+            AddWebViewSearchRoot(roots, Environment.SpecialFolder.ProgramFilesX86, "Edge");
+            AddWebViewSearchRoot(roots, Environment.SpecialFolder.ProgramFiles, "Edge");
 
             string bestDir = null;
             Version bestVer = null;
@@ -177,17 +190,23 @@ namespace WeGameShoutTool.Ui
                         using (var k = hive.OpenSubKey(rp, false))
                         {
                             if (k == null) continue;
-                            string loc = k.GetValue("location") as string;
-                            string pv = k.GetValue("pv") as string;
-                            if (!string.IsNullOrWhiteSpace(loc) && Directory.Exists(loc))
+                            string loc = (k.GetValue("location") as string ?? string.Empty).Trim().Trim('"');
+                            string pv = (k.GetValue("pv") as string ?? string.Empty).Trim().Trim('"');
+                            if (!string.IsNullOrWhiteSpace(loc) && Path.IsPathRooted(loc) && Directory.Exists(loc))
                             {
-                                string candidate = (!string.IsNullOrWhiteSpace(pv) && Directory.Exists(Path.Combine(loc, pv)))
-                                    ? Path.Combine(loc, pv)
-                                    : loc;
+                                string candidate = loc;
+                                if (!string.IsNullOrWhiteSpace(pv))
+                                {
+                                    string subCandidate = Path.Combine(loc, pv);
+                                    if (Directory.Exists(subCandidate))
+                                    {
+                                        candidate = subCandidate;
+                                    }
+                                }
                                 if (File.Exists(Path.Combine(candidate, "msedgewebview2.exe")))
                                 {
                                     version = pv;
-                                    return candidate;
+                                    return Path.GetFullPath(candidate);
                                 }
                             }
                         }
@@ -387,7 +406,7 @@ namespace WeGameShoutTool.Ui
         private static string PrepareBootstrapperExecutable(Action<string> report)
         {
             string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                StartupGuard.GetSafeLocalAppDataRoot(),
                 "WeGameShoutTool",
                 "runtime");
             Directory.CreateDirectory(dir);

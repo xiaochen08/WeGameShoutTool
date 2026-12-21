@@ -100,10 +100,16 @@ namespace WeGameShoutTool.Ui
             public bool HasPosition { get; set; }
         }
 
-        private static readonly string WindowStateFile = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WeGameShoutTool",
-            "window-state.json");
+        private static string WindowStateFile
+        {
+            get
+            {
+                return Path.Combine(
+                    StartupGuard.GetSafeLocalAppDataRoot(),
+                    "WeGameShoutTool",
+                    "window-state.json");
+            }
+        }
 
         private double savedZoomFactor = 1.0;
 
@@ -136,7 +142,7 @@ namespace WeGameShoutTool.Ui
 
         public WebView2ShoutWindow(string browserExecutableFolder)
         {
-            explicitBrowserFolder = string.IsNullOrWhiteSpace(browserExecutableFolder) ? null : browserExecutableFolder;
+            explicitBrowserFolder = SanitizeBrowserExecutableFolder(browserExecutableFolder);
             controller = new ShoutController(Dispatcher);
             currentTheme = controller.LoadPreferredTheme();
             AppleDesignTokens.ApplyTheme(currentTheme);
@@ -433,6 +439,57 @@ namespace WeGameShoutTool.Ui
             }
         }
 
+        private static bool loaderFolderConfigured;
+
+        private static void TryConfigureLoaderFolder()
+        {
+            if (loaderFolderConfigured) return;
+            try
+            {
+                string folder = StartupGuard.LastNativeLoaderFolder;
+                if (string.IsNullOrWhiteSpace(folder))
+                {
+                    StartupGuard.EnsureNativeWebView2LoaderPublic();
+                    folder = StartupGuard.LastNativeLoaderFolder;
+                }
+                if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                {
+                    CoreWebView2Environment.SetLoaderDllFolderPath(folder);
+                    loaderFolderConfigured = true;
+                }
+            }
+            catch
+            {
+                // Ignore InvalidOperationException when loader DLL was already initialized by WebView2 Core
+                loaderFolderConfigured = true;
+            }
+        }
+
+        private static string SanitizeBrowserExecutableFolder(string rawFolder)
+        {
+            if (string.IsNullOrWhiteSpace(rawFolder)) return null;
+            try
+            {
+                string cleaned = rawFolder.Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(cleaned) || !Path.IsPathRooted(cleaned)) return null;
+                string full = Path.GetFullPath(cleaned);
+                if (File.Exists(full) && string.Equals(Path.GetFileName(full), "msedgewebview2.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    full = Path.GetDirectoryName(full);
+                }
+                if (!string.IsNullOrWhiteSpace(full)
+                    && Directory.Exists(full)
+                    && File.Exists(Path.Combine(full, "msedgewebview2.exe")))
+                {
+                    return full;
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
         public static bool IsRuntimeAvailable(out string version)
         {
             string ignored;
@@ -445,6 +502,7 @@ namespace WeGameShoutTool.Ui
             error = null;
             try
             {
+                TryConfigureLoaderFolder();
                 string ver = CoreWebView2Environment.GetAvailableBrowserVersionString();
                 if (!string.IsNullOrWhiteSpace(ver))
                 {
@@ -552,8 +610,9 @@ namespace WeGameShoutTool.Ui
 
             try
             {
+                TryConfigureLoaderFolder();
                 string userDataDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    StartupGuard.GetSafeLocalAppDataRoot(),
                     "WeGameShoutTool",
                     "WebView2Profile");
                 Directory.CreateDirectory(userDataDir);
@@ -632,17 +691,40 @@ namespace WeGameShoutTool.Ui
             try
             {
                 allowClose = true;
-                // Release port 27777 and timers BEFORE launching fallback window
-                try { controller.Dispose(); } catch { }
-                AppleShoutWindow fallback = new AppleShoutWindow();
-                Application.Current.MainWindow = fallback;
-                fallback.Show();
-                allowClose = true;
+                Application app = Application.Current;
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
+
+                // Release tray icon, wake handle, port 27777 and timers BEFORE creating fallback window
                 DisposeTrayAndWake();
-                Close();
+                try { controller.Dispose(); } catch { }
+                try { Hide(); } catch { }
+
+                AppleShoutWindow fallback = new AppleShoutWindow();
+                if (app != null)
+                {
+                    app.MainWindow = fallback;
+                }
+                fallback.Show();
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                }
+
+                // Defer closing the failed WebView2 host window until after any active
+                // CreateSourceWindow / OnSourceInitialized / Loaded stack unwinds cleanly.
+                Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(delegate
+                    {
+                        try { Close(); } catch { }
+                    }));
             }
             catch (Exception fallbackEx)
             {
+                StartupGuard.WriteBreadcrumb("FallbackToNativeWpf failed: " + fallbackEx);
                 try { controller.AppendLog("失败", "[调用] 回退原生 WPF 窗口失败：" + fallbackEx.Message); } catch { }
             }
         }
@@ -1475,7 +1557,7 @@ namespace WeGameShoutTool.Ui
             try
             {
                 string webDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    StartupGuard.GetSafeLocalAppDataRoot(),
                     "WeGameShoutTool",
                     "WebUI");
                 Directory.CreateDirectory(webDir);
