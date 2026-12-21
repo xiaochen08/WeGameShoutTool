@@ -375,7 +375,7 @@ namespace WeGameShoutTool.Ui
                 BorderThickness = new Thickness(0)
             };
             btn.Template = System.Windows.Markup.XamlReader.Parse(
-                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>"
+                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>"
                 + "<Border x:Name='B' CornerRadius='16' Background='{TemplateBinding Background}' Padding='{TemplateBinding Padding}'>"
                 + "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>"
                 + "</Border>"
