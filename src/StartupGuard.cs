@@ -205,6 +205,8 @@ namespace WeGameShoutTool
             EnsureNativeWebView2Loader();
         }
 
+        public static string LastNativeLoaderStatus { get; private set; }
+
         private static void EnsureNativeWebView2Loader()
         {
             try
@@ -214,36 +216,67 @@ namespace WeGameShoutTool
                 if (File.Exists(besideExe))
                 {
                     SetDllDirectory(baseDir);
-                    return;
+                    IntPtr h = LoadLibrary(besideExe);
+                    LastNativeLoaderStatus = "beside=" + besideExe + " handle=" + h;
+                    if (h != IntPtr.Zero) return;
                 }
 
                 Assembly asm = Assembly.GetExecutingAssembly();
                 using (Stream stream = asm.GetManifestResourceStream(NativeLoaderResource))
                 {
-                    if (stream == null) return;
-                    string cacheDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "WeGameShoutTool",
-                        "native",
-                        ToolCompatibility.ToolVersion);
-                    Directory.CreateDirectory(cacheDir);
-                    string target = Path.Combine(cacheDir, "WebView2Loader.dll");
-                    if (!File.Exists(target) || new FileInfo(target).Length != stream.Length)
+                    if (stream == null)
                     {
-                        string tmp = target + ".tmp";
-                        using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
-                        {
-                            stream.CopyTo(fs);
-                        }
-                        if (File.Exists(target)) File.Delete(target);
-                        File.Move(tmp, target);
+                        LastNativeLoaderStatus = "embedded resource missing";
+                        return;
                     }
-                    SetDllDirectory(cacheDir);
-                    LoadLibrary(target);
+                    byte[] raw;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        stream.CopyTo(ms);
+                        raw = ms.ToArray();
+                    }
+
+                    string[] cacheDirs = new string[]
+                    {
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeGameShoutTool", "native", ToolCompatibility.ToolVersion),
+                        Path.Combine(Path.GetTempPath(), "WAGAME-Native", ToolCompatibility.ToolVersion)
+                    };
+
+                    StringBuilder sb = new StringBuilder();
+                    foreach (string cacheDir in cacheDirs)
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(cacheDir);
+                            string target = Path.Combine(cacheDir, "WebView2Loader.dll");
+                            if (!File.Exists(target) || new FileInfo(target).Length != raw.Length)
+                            {
+                                string tmp = target + ".tmp";
+                                File.WriteAllBytes(tmp, raw);
+                                if (File.Exists(target)) File.Delete(target);
+                                File.Move(tmp, target);
+                            }
+                            SetDllDirectory(cacheDir);
+                            IntPtr h = LoadLibrary(target);
+                            int err = h == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                            sb.Append(target).Append(":h=").Append(h).Append(",err=").Append(err).Append("; ");
+                            if (h != IntPtr.Zero)
+                            {
+                                LastNativeLoaderStatus = sb.ToString();
+                                return;
+                            }
+                        }
+                        catch (Exception inner)
+                        {
+                            sb.Append(cacheDir).Append(":ex=").Append(inner.Message).Append("; ");
+                        }
+                    }
+                    LastNativeLoaderStatus = sb.ToString();
                 }
             }
             catch (Exception ex)
             {
+                LastNativeLoaderStatus = "outer=" + ex.Message;
                 WriteBreadcrumb("EnsureNativeWebView2Loader failed: " + ex.Message);
             }
         }

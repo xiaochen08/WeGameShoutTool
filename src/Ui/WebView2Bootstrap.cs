@@ -12,105 +12,201 @@ using System.Windows.Media.Effects;
 namespace WeGameShoutTool.Ui
 {
     /// <summary>
-    /// 自动检测并静默补全 Microsoft Edge WebView2 运行时（Evergreen Bootstrapper）：
-    /// - 优先从内嵌资源释放微软官方签名的 MicrosoftEdgeWebView2Setup.exe（~2MB）
-    /// - 如需也可自动从微软官方地址下载
-    /// - 使用 /silent /install 自动安装，完成后立即复检并直接进入新版 WebView2 界面
+    /// 自动检测并补全 Microsoft Edge WebView2 运行时：
+    /// 1. 同时支持 API 检测 + 磁盘直扫（EdgeWebView\Application\<ver>\msedgewebview2.exe），
+    ///    即使系统注册表损坏或被精简工具误删项也能直接定位运行时文件夹启动新版界面。
+    /// 2. 正确识别微软安装器退出码 -2147219416 (0x80040828 = 已为系统安装)，不再误报失败。
+    /// 3. 严格在 Application.OnExplicitShutdown 模式下展示安装弹窗，避免 WPF 误终结 Application 生命周期。
     /// </summary>
     internal static class WebView2Bootstrap
     {
         public const string InstallerResource = "WeGameShoutTool.runtime.MicrosoftEdgeWebView2Setup.exe";
         public const string OfficialDownloadUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
         public const string OfficialPageUrl = "https://developer.microsoft.com/microsoft-edge/webview2/";
+        public const int ExitCodeAlreadyInstalled = unchecked((int)0x80040828); // -2147219416
 
-        public static bool EnsureRuntimeOrOfferInstall(out string detectedVersion)
+        public static bool IsAlreadyInstalledExitCode(int exitCode)
+        {
+            return exitCode == ExitCodeAlreadyInstalled;
+        }
+
+        public static bool EnsureRuntimeOrOfferInstall(out string detectedVersion, out string explicitBrowserFolder)
         {
             detectedVersion = null;
+            explicitBrowserFolder = null;
             string diagError;
 
-            // Attempt 1: direct check
+            // Attempt 1: Standard WebView2 API check
             if (WebView2ShoutWindow.IsRuntimeAvailable(out detectedVersion, out diagError))
             {
                 return true;
             }
-            StartupGuard.WriteBreadcrumb("WebView2 initial check failed: " + (diagError ?? "empty version"));
+            StartupGuard.WriteBreadcrumb("WebView2 API check #1 failed: " + (diagError ?? "empty") + " | loader=" + (StartupGuard.LastNativeLoaderStatus ?? "none"));
 
-            // Attempt 2: force re-extract native WebView2Loader.dll and re-check
+            // Attempt 2: Reload native WebView2Loader.dll (with TEMP fallback) and re-check
             StartupGuard.EnsureNativeWebView2LoaderPublic();
             if (WebView2ShoutWindow.IsRuntimeAvailable(out detectedVersion, out diagError))
             {
-                StartupGuard.WriteBreadcrumb("WebView2 available after loader reload: " + detectedVersion);
+                StartupGuard.WriteBreadcrumb("WebView2 API check #2 succeeded after loader reload: " + detectedVersion);
                 return true;
             }
-            StartupGuard.WriteBreadcrumb("WebView2 second check failed: " + (diagError ?? "empty version"));
+            StartupGuard.WriteBreadcrumb("WebView2 API check #2 failed: " + (diagError ?? "empty") + " | loader=" + (StartupGuard.LastNativeLoaderStatus ?? "none"));
 
-            // Attempt 3: Check Windows registry directly as extra confirmation
-            string regVer = TryReadWebView2VersionFromRegistry();
-            if (!string.IsNullOrWhiteSpace(regVer))
+            // Attempt 3: Direct disk/registry scan for msedgewebview2.exe (handles broken/desynced registry)
+            string diskVer;
+            string diskFolder = FindWebView2FolderOnDisk(out diskVer);
+            if (!string.IsNullOrEmpty(diskFolder))
             {
-                StartupGuard.WriteBreadcrumb("WebView2 registry reports version " + regVer + " but loader failed: " + (diagError ?? "unknown"));
+                explicitBrowserFolder = diskFolder;
+                detectedVersion = diskVer ?? "disk";
+                StartupGuard.WriteBreadcrumb("WebView2 found directly on disk: " + diskFolder + " (ver=" + detectedVersion + ")");
+                return true;
             }
 
-            // Show clean Apple-style bootstrap dialog to automatically install WebView2 runtime
+            // Attempt 4: Run bundled Microsoft Evergreen Bootstrapper silently
             string installError;
-            bool installed = RunAutoInstallDialog(out installError);
-            if (installed)
+            int installExitCode;
+            bool installed = RunAutoInstallDialog(out installError, out installExitCode);
+
+            if (installed || IsAlreadyInstalledExitCode(installExitCode))
             {
+                if (IsAlreadyInstalledExitCode(installExitCode))
+                {
+                    StartupGuard.WriteBreadcrumb("WebView2 setup returned 0x80040828 (already installed for system). Re-scanning...");
+                }
+
                 for (int i = 0; i < 4; i++)
                 {
                     StartupGuard.EnsureNativeWebView2LoaderPublic();
                     if (WebView2ShoutWindow.IsRuntimeAvailable(out detectedVersion, out diagError))
                     {
-                        StartupGuard.WriteBreadcrumb("WebView2 auto-install succeeded! runtime=" + detectedVersion);
+                        StartupGuard.WriteBreadcrumb("WebView2 available after bootstrap: " + detectedVersion);
                         return true;
                     }
-                    System.Threading.Thread.Sleep(700);
+                    diskFolder = FindWebView2FolderOnDisk(out diskVer);
+                    if (!string.IsNullOrEmpty(diskFolder))
+                    {
+                        explicitBrowserFolder = diskFolder;
+                        detectedVersion = diskVer ?? "disk";
+                        StartupGuard.WriteBreadcrumb("WebView2 folder located after bootstrap: " + diskFolder);
+                        return true;
+                    }
+                    System.Threading.Thread.Sleep(600);
+                }
+
+                if (IsAlreadyInstalledExitCode(installExitCode))
+                {
+                    installError = "系统注册表提示 WebView2 已安装（0x80040828），但未找到有效的 msedgewebview2.exe 运行文件（可能被精简/优化工具损坏）。建议在 Windows 应用设置中修复或重新安装 Microsoft Edge WebView2。";
                 }
             }
 
-            StartupGuard.WriteBreadcrumb("WebView2 auto-install did not complete: " + (installError ?? diagError ?? "unknown"));
+            StartupGuard.WriteBreadcrumb("WebView2 auto-install did not produce usable runtime: " + (installError ?? diagError ?? "unknown") + " | loader=" + (StartupGuard.LastNativeLoaderStatus ?? "none"));
             ShowFallbackNotice(installError ?? diagError);
             return false;
         }
 
-        private static string TryReadWebView2VersionFromRegistry()
+        public static string FindWebView2FolderOnDisk(out string version)
         {
+            version = null;
+            string[] roots = new string[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "EdgeWebView", "Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "EdgeWebView", "Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "EdgeWebView", "Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application")
+            };
+
+            string bestDir = null;
+            Version bestVer = null;
+
+            foreach (string root in roots)
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+                    // Check direct registry "location" folder first
+                    string directExe = Path.Combine(root, "msedgewebview2.exe");
+                    if (File.Exists(directExe))
+                    {
+                        FileVersionInfo info = FileVersionInfo.GetVersionInfo(directExe);
+                        Version pv = VersionAuthority.ParseNormalizedVersion(info.FileVersion);
+                        if (bestDir == null || (pv != null && (bestVer == null || pv.CompareTo(bestVer) > 0)))
+                        {
+                            bestDir = root;
+                            bestVer = pv;
+                            version = info.FileVersion;
+                        }
+                    }
+
+                    foreach (string sub in Directory.GetDirectories(root))
+                    {
+                        string subName = Path.GetFileName(sub) ?? string.Empty;
+                        Version sv = VersionAuthority.ParseNormalizedVersion(subName);
+                        if (sv == null) continue;
+                        string exe = Path.Combine(sub, "msedgewebview2.exe");
+                        if (!File.Exists(exe)) continue;
+                        if (bestDir == null || bestVer == null || sv.CompareTo(bestVer) > 0)
+                        {
+                            bestDir = sub;
+                            bestVer = sv;
+                            version = subName;
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            if (bestDir != null) return bestDir;
+
+            // Check registry "location" hint as fallback
             string clientId = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
-            string[] paths = new string[]
+            string[] regPaths = new string[]
             {
                 @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\" + clientId,
                 @"SOFTWARE\Microsoft\EdgeUpdate\Clients\" + clientId
             };
-            foreach (string p in paths)
+            foreach (string rp in regPaths)
             {
-                try
+                foreach (var hive in new Microsoft.Win32.RegistryKey[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
                 {
-                    using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(p, false))
+                    try
                     {
-                        string pv = k != null ? (k.GetValue("pv") as string) : null;
-                        if (!string.IsNullOrWhiteSpace(pv) && pv != "0.0.0.0") return pv;
+                        using (var k = hive.OpenSubKey(rp, false))
+                        {
+                            if (k == null) continue;
+                            string loc = k.GetValue("location") as string;
+                            string pv = k.GetValue("pv") as string;
+                            if (!string.IsNullOrWhiteSpace(loc) && Directory.Exists(loc))
+                            {
+                                string candidate = (!string.IsNullOrWhiteSpace(pv) && Directory.Exists(Path.Combine(loc, pv)))
+                                    ? Path.Combine(loc, pv)
+                                    : loc;
+                                if (File.Exists(Path.Combine(candidate, "msedgewebview2.exe")))
+                                {
+                                    version = pv;
+                                    return candidate;
+                                }
+                            }
+                        }
                     }
+                    catch { }
                 }
-                catch { }
-                try
-                {
-                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(p, false))
-                    {
-                        string pv = k != null ? (k.GetValue("pv") as string) : null;
-                        if (!string.IsNullOrWhiteSpace(pv) && pv != "0.0.0.0") return pv;
-                    }
-                }
-                catch { }
             }
+
             return null;
         }
 
-        private static bool RunAutoInstallDialog(out string error)
+        private static bool RunAutoInstallDialog(out string error, out int exitCode)
         {
             error = null;
+            exitCode = int.MinValue;
             bool success = false;
             bool cancelled = false;
             string capturedError = null;
+            int capturedExit = int.MinValue;
             Process runningSetup = null;
 
             Window dlg = new Window
@@ -157,7 +253,7 @@ namespace WeGameShoutTool.Ui
 
             stack.Children.Add(new TextBlock
             {
-                Text = "检测到当前电脑缺少新版界面所需的 Microsoft Edge WebView2 运行时。\n正在自动为您静默安装（官方组件，约 5–15 秒），完成后将直接打开新版界面。",
+                Text = "检测到当前电脑需要修复或安装 Microsoft Edge WebView2 运行时。\n正在自动为您静默处理（官方组件，约 5–15 秒），完成后将直接打开新版界面。",
                 FontFamily = new FontFamily("Noto Sans SC, Microsoft YaHei UI"),
                 FontSize = 12.5,
                 LineHeight = 19,
@@ -240,13 +336,21 @@ namespace WeGameShoutTool.Ui
                                     try { p.Kill(); } catch { }
                                     capturedError = "安装超时（超过 3 分钟），请检查网络连接。";
                                 }
-                                else if (p.ExitCode == 0 || p.ExitCode == 3010)
-                                {
-                                    success = true;
-                                }
                                 else
                                 {
-                                    capturedError = "安装程序返回错误码：" + p.ExitCode + "（可能是网络受限或安全软件拦截）。";
+                                    capturedExit = p.ExitCode;
+                                    if (p.ExitCode == 0 || p.ExitCode == 3010)
+                                    {
+                                        success = true;
+                                    }
+                                    else if (IsAlreadyInstalledExitCode(p.ExitCode))
+                                    {
+                                        success = false;
+                                    }
+                                    else
+                                    {
+                                        capturedError = "安装程序返回错误码：" + p.ExitCode + "（0x" + p.ExitCode.ToString("X8") + "，可能是网络受限或安全软件拦截）。";
+                                    }
                                 }
                             }
                         }
@@ -276,6 +380,7 @@ namespace WeGameShoutTool.Ui
             }
 
             error = capturedError;
+            exitCode = capturedExit;
             return success && !cancelled;
         }
 
@@ -288,7 +393,6 @@ namespace WeGameShoutTool.Ui
             Directory.CreateDirectory(dir);
             string target = Path.Combine(dir, "MicrosoftEdgeWebView2Setup.exe");
 
-            // 1. Try embedded official Microsoft bootstrapper first (works even when fwlink is blocked!)
             try
             {
                 Assembly asm = Assembly.GetExecutingAssembly();
@@ -316,7 +420,6 @@ namespace WeGameShoutTool.Ui
                 StartupGuard.WriteBreadcrumb("Extract embedded WebView2 setup failed: " + ex.Message);
             }
 
-            // 2. Fallback: download directly from Microsoft official endpoint
             if (File.Exists(target) && new FileInfo(target).Length > 500000)
             {
                 return target;
@@ -343,9 +446,9 @@ namespace WeGameShoutTool.Ui
         {
             try
             {
-                string msg = "未能自动完成 Microsoft Edge WebView2 运行时安装，将临时以兼容界面启动。\n\n"
+                string msg = "未能自动完成 Microsoft Edge WebView2 运行时初始化，将临时以兼容界面启动。\n\n"
                     + (string.IsNullOrWhiteSpace(reason) ? string.Empty : ("原因：" + reason + "\n\n"))
-                    + "点击“是”可打开微软官方下载页手动安装，安装后重新打开软件即可显示完整新版界面。\n点击“否”直接进入兼容界面。";
+                    + "点击“是”可打开微软官方下载页手动安装或修复；\n点击“否”直接进入兼容界面。";
                 MessageBoxResult r = MessageBox.Show(
                     msg,
                     "WAGAME 喊话自定义工具",

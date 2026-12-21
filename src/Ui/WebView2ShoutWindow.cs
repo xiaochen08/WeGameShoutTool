@@ -123,8 +123,15 @@ namespace WeGameShoutTool.Ui
         private System.Threading.ManualResetEvent wakeStopEvent;
         private System.Threading.Thread wakeThread;
 
-        public WebView2ShoutWindow()
+        private readonly string explicitBrowserFolder;
+
+        public WebView2ShoutWindow() : this(null)
         {
+        }
+
+        public WebView2ShoutWindow(string browserExecutableFolder)
+        {
+            explicitBrowserFolder = string.IsNullOrWhiteSpace(browserExecutableFolder) ? null : browserExecutableFolder;
             controller = new ShoutController(Dispatcher);
             currentTheme = controller.LoadPreferredTheme();
             AppleDesignTokens.ApplyTheme(currentTheme);
@@ -523,7 +530,7 @@ namespace WeGameShoutTool.Ui
                     "WebView2Profile");
                 Directory.CreateDirectory(userDataDir);
 
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(explicitBrowserFolder, userDataDir);
                 await webView.EnsureCoreWebView2Async(env);
 
                 CoreWebView2 core = webView.CoreWebView2;

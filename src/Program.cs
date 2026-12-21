@@ -81,7 +81,10 @@ namespace WeGameShoutTool
                 }
 
                 Application app = new Application();
-                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                // Use OnExplicitShutdown while running any pre-launch bootstrap dialog,
+                // otherwise WPF treats the first closed dialog as MainWindow and shuts down
+                // the Application (causing "Application 无法多次运行" when starting the real window).
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 app.SessionEnding += delegate
                 {
                     DesktopIntegration.IsSessionEnding = true;
@@ -94,16 +97,22 @@ namespace WeGameShoutTool
                 };
 
                 string webView2Version;
-                if (WebView2Bootstrap.EnsureRuntimeOrOfferInstall(out webView2Version))
+                string browserFolder;
+                Window mainWindow;
+                if (WebView2Bootstrap.EnsureRuntimeOrOfferInstall(out webView2Version, out browserFolder))
                 {
-                    StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ")");
-                    app.Run(new WebView2ShoutWindow());
+                    StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ", folder=" + (browserFolder ?? "auto") + ")");
+                    mainWindow = new WebView2ShoutWindow(browserFolder);
                 }
                 else
                 {
                     StartupGuard.WriteBreadcrumb("WebView2 unavailable after bootstrap, falling back to AppleShoutWindow");
-                    app.Run(new AppleShoutWindow());
+                    mainWindow = new AppleShoutWindow();
                 }
+
+                app.MainWindow = mainWindow;
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                app.Run(mainWindow);
             }
         }
     }
