@@ -26,13 +26,14 @@ namespace WeGameShoutTool
 
     public static class ToolCompatibility
     {
-        public const string ToolVersion = "6.36";
-        public const string ToolAssemblyVersion = "6.36.0.0";
+        public const string ToolVersion = "6.37";
+        public const string ToolAssemblyVersion = "6.37.0.0";
         public const string SupportedWeGameVersion = "6.6.0.9080";
         public const string NewlySupportedWeGameVersion = "6.6.1.9201";
-        public const string LatestSupportedWeGameVersion = "6.7.5.11133";
+        public const string PreviousSupportedWeGameVersion = "6.7.5.11133";
+        public const string LatestSupportedWeGameVersion = "6.8.0.12155";
         public const string SupportedAssistantVersion = "5.15.1.1018";
-        public const string SupportedWeGameVersionsDisplay = SupportedWeGameVersion + "、" + NewlySupportedWeGameVersion + "、" + LatestSupportedWeGameVersion;
+        public const string SupportedWeGameVersionsDisplay = SupportedWeGameVersion + "、" + NewlySupportedWeGameVersion + "、" + PreviousSupportedWeGameVersion + "、" + LatestSupportedWeGameVersion;
         public const string UnsupportedMessage = "软件已更新，当前工具版本不适用，请联系作者。";
 
         public static bool RequiresSplitSettingPage(string weGameVersion)
@@ -77,6 +78,7 @@ namespace WeGameShoutTool
             }
             bool supportedWeGame = string.Equals(normalizedWeGame, SupportedWeGameVersion, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(normalizedWeGame, NewlySupportedWeGameVersion, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedWeGame, PreviousSupportedWeGameVersion, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(normalizedWeGame, LatestSupportedWeGameVersion, StringComparison.OrdinalIgnoreCase);
             return supportedWeGame
                 && string.Equals(normalizedAssistant, SupportedAssistantVersion, StringComparison.OrdinalIgnoreCase)

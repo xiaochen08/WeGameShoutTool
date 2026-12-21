@@ -96,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.36.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.36.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.37.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.37.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -738,15 +738,16 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.36", "tool version is centralized at 6.36");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.37", "tool version is centralized at 6.37");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
+                && (bool)requiresSplitPage.Invoke(null, new object[] { "6.8.0.12155" })
                 && !(bool)requiresSplitPage.Invoke(null, new object[] { "6.6.1.9201" }),
                 "cache generation policy isolates WeGame 6.7+ split-bundle setting pages from legacy caches");
             Check(supportedWeGameField != null && (string)supportedWeGameField.GetValue(null) == "6.6.0.9080", "supported WeGame version is explicit");
             Check(newlySupportedWeGameField != null && (string)newlySupportedWeGameField.GetValue(null) == "6.6.1.9201", "new supported WeGame version is explicit");
-            Check(latestSupportedWeGameField != null && (string)latestSupportedWeGameField.GetValue(null) == "6.7.5.11133", "latest supported WeGame version 6.7.5.11133 is explicit");
+            Check(latestSupportedWeGameField != null && (string)latestSupportedWeGameField.GetValue(null) == "6.8.0.12155", "latest supported WeGame version 6.8.0.12155 is explicit");
             Check(supportedAssistantField != null && (string)supportedAssistantField.GetValue(null) == "5.15.1.1018", "supported assistant version is explicit");
             Check(unsupportedMessageField != null && ((string)unsupportedMessageField.GetValue(null)).Contains("软件已更新") && ((string)unsupportedMessageField.GetValue(null)).Contains("请联系作者"), "unsupported version message is explicit");
             Check(evaluateVersions != null, "compatibility evaluator is testable");
@@ -754,8 +755,10 @@ internal static class SourcePatchTests
             {
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9080", "5.15.1.1018" }) == 1, "known WeGame and assistant pair is supported");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.1.9201", "5.15.1.1018" }) == 1, "new WeGame 6.6.1.9201 with supported assistant is accepted");
-                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.1.1018" }) == 1, "latest WeGame 6.7.5.11133 with supported assistant is accepted");
-                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.2.1" }) == -1, "latest WeGame still rejects an unknown assistant version");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.1.1018" }) == 1, "previous WeGame 6.7.5.11133 with supported assistant remains accepted");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.8.0.12155", "5.15.1.1018" }) == 1, "latest WeGame 6.8.0.12155 with supported assistant is accepted");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.8.0.12155", "5.15.2.1" }) == -1, "latest WeGame still rejects an unknown assistant version");
+                Check((int)evaluateVersions.Invoke(null, new object[] { "6.7.5.11133", "5.15.2.1" }) == -1, "6.7.5 WeGame still rejects an unknown assistant version");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.1.9201", "5.15.2.1" }) == -1, "new WeGame still rejects an unknown assistant version");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9999", "5.15.1.1018" }) == -1, "updated WeGame is rejected");
                 Check((int)evaluateVersions.Invoke(null, new object[] { "6.6.0.9080", "5.15.2.1" }) == -1, "updated assistant is rejected");
