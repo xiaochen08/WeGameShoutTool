@@ -98,18 +98,15 @@ namespace WeGameShoutTool
 
                 string webView2Version;
                 string browserFolder;
-                Window mainWindow;
-                if (WebView2Bootstrap.EnsureRuntimeOrOfferInstall(out webView2Version, out browserFolder))
+                if (!WebView2Bootstrap.EnsureRuntimeOrOfferInstall(out webView2Version, out browserFolder))
                 {
-                    StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ", folder=" + (browserFolder ?? "auto") + ")");
-                    mainWindow = new WebView2ShoutWindow(browserFolder);
-                }
-                else
-                {
-                    StartupGuard.WriteBreadcrumb("WebView2 unavailable after bootstrap, falling back to AppleShoutWindow");
-                    mainWindow = new AppleShoutWindow();
+                    StartupGuard.WriteBreadcrumb("WebView2 runtime unavailable or setup cancelled; exiting without legacy UI fallback");
+                    try { app.Shutdown(0); } catch { }
+                    return;
                 }
 
+                StartupGuard.WriteBreadcrumb("Launching WebView2ShoutWindow (runtime=" + webView2Version + ", folder=" + (browserFolder ?? "auto") + ")");
+                Window mainWindow = new WebView2ShoutWindow(browserFolder);
                 app.MainWindow = mainWindow;
                 app.ShutdownMode = ShutdownMode.OnMainWindowClose;
                 app.Run(mainWindow);

@@ -96,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.35.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.35.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.36.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.36.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -738,7 +738,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.35", "tool version is centralized at 6.35");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.36", "tool version is centralized at 6.36");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
@@ -1012,6 +1012,12 @@ internal static class SourcePatchTests
                     "single-file resolved Microsoft.Web.WebView2.Core.dll has a real on-disk Assembly.Location (prevents Path.GetDirectoryName empty path crash)");
             }
         }
+
+        // Regression test: legacy fallback UI windows/controls are permanently removed so users ONLY ever see the modern WebView2 animated UI
+        Check(assembly.GetType("WeGameShoutTool.Ui.AppleShoutWindow", false) == null, "legacy AppleShoutWindow fallback UI is permanently removed");
+        Check(assembly.GetType("WeGameShoutTool.Ui.ApplePrimitives", false) == null, "legacy ApplePrimitives WPF UI controls are permanently removed");
+        Check(assembly.GetType("WeGameShoutTool.AppleButton", false) == null, "legacy WinForms AppleControls are permanently removed");
+        Check(assembly.GetType("WeGameShoutTool.Ui.WebView2ShoutWindow", false) != null, "modern WebView2ShoutWindow is the sole user-facing UI");
 
         Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : (failures + " TEST(S) FAILED"));
         return failures == 0 ? 0 : 1;

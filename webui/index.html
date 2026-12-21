@@ -3118,7 +3118,7 @@
       </div>
       <span class="brand-name">WAGAME 喊话</span>
       <button class="brand-author" id="navAuthorPill" type="button" title="打开 B 站作者主页（bia哩bia哩）">bia哩bia哩</button>
-      <span class="brand-ver" id="verTag">V6.35</span>
+      <span class="brand-ver" id="verTag">V6.36</span>
     </div>
 
     <nav class="nav-center" id="navCenter" aria-label="主导航">
@@ -3523,7 +3523,7 @@
       <span>B 站原创制作</span>
     </div>
     <h2 class="creator-title" id="creatorModalTitle">由 B 站用户 <span class="creator-id">bia哩bia哩</span> 制作</h2>
-    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.35</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
+    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.36</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
     <div class="creator-actions">
       <button class="creator-bili-btn" id="creatorOpenBiliBtn" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3545,7 +3545,7 @@
   <div class="creator-card" style="width:min(420px, calc(100vw - 36px));text-align:left;align-items:stretch;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
       <span class="creator-badge" style="margin-bottom:0;background:var(--blue-soft);border-color:var(--blue-ring);color:var(--blue);">发现新版本</span>
-      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.35 → V6.36</span>
+      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.36 → V6.37</span>
     </div>
     <h2 class="creator-title" id="updateModalTitle" style="font-size:17px;">有新版本可用</h2>
     <pre id="updateNotes" style="margin:10px 0 14px;padding:10px 12px;max-height:160px;overflow:auto;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--divider);font-family:inherit;font-size:12px;line-height:1.55;color:var(--text-2);white-space:pre-wrap;word-break:break-word;"></pre>
@@ -5032,9 +5032,9 @@
     switch (msg.type) {
       case "init":
         state.initialized = true;
-        $("verTag").textContent = "V" + (msg.version || "6.35");
-        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.35") + " · 就绪";
-        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.35");
+        $("verTag").textContent = "V" + (msg.version || "6.36");
+        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.36") + " · 就绪";
+        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.36");
         if (msg.upgradeNotice) {
           setTimeout(() => showToast(msg.upgradeNotice, "success", 4200), 500);
         }
@@ -5847,7 +5847,7 @@
       ]
     });
     state.logs = [
-      { time: "19:58:01", level: "信息", message: "工具启动：V6.35（WebView2 硬件加速渲染）", tone: "neutral" },
+      { time: "19:58:01", level: "信息", message: "工具启动：V6.36（WebView2 硬件加速渲染）", tone: "neutral" },
       { time: "19:58:02", level: "检测", message: "检测到 WeGame 6.7.5.11133，助手 5.15.1.1018，版本校验通过。", tone: "neutral" },
       { time: "19:58:05", level: "同步", message: "WeGame 已读取本地喊话接口，累计请求 12 次。", tone: "accent" },
       { time: "19:58:12", level: "成功", message: "WeGame 已确认保存当前喊话，强力覆盖生效（纯净模式：关闭，一键喊话：开启）。", tone: "success" }

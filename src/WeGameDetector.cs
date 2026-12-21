@@ -26,8 +26,8 @@ namespace WeGameShoutTool
 
     public static class ToolCompatibility
     {
-        public const string ToolVersion = "6.35";
-        public const string ToolAssemblyVersion = "6.35.0.0";
+        public const string ToolVersion = "6.36";
+        public const string ToolAssemblyVersion = "6.36.0.0";
         public const string SupportedWeGameVersion = "6.6.0.9080";
         public const string NewlySupportedWeGameVersion = "6.6.1.9201";
         public const string LatestSupportedWeGameVersion = "6.7.5.11133";

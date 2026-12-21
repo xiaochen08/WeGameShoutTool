@@ -63,46 +63,57 @@ namespace WeGameShoutTool.Ui
                 return true;
             }
 
-            // Attempt 4: Run bundled Microsoft Evergreen Bootstrapper silently
-            string installError;
-            int installExitCode;
-            bool installed = RunAutoInstallDialog(out installError, out installExitCode);
-
-            if (installed || IsAlreadyInstalledExitCode(installExitCode))
-            {
-                if (IsAlreadyInstalledExitCode(installExitCode))
+                // Attempt 4: Run bundled Microsoft Evergreen Bootstrapper (with user retry support; never falls back to legacy UI)
+                while (true)
                 {
-                    StartupGuard.WriteBreadcrumb("WebView2 setup returned 0x80040828 (already installed for system). Re-scanning...");
-                }
-
-                for (int i = 0; i < 4; i++)
-                {
-                    StartupGuard.EnsureNativeWebView2LoaderPublic();
-                    if (WebView2ShoutWindow.IsRuntimeAvailable(out detectedVersion, out diagError))
+                    string installError;
+                    int installExitCode;
+                    bool userCancelled;
+                    bool installed = RunAutoInstallDialog(out installError, out installExitCode, out userCancelled);
+                    if (userCancelled)
                     {
-                        StartupGuard.WriteBreadcrumb("WebView2 available after bootstrap: " + detectedVersion);
-                        return true;
+                        StartupGuard.WriteBreadcrumb("User cancelled WebView2 auto-install dialog");
+                        return false;
                     }
-                    diskFolder = FindWebView2FolderOnDisk(out diskVer);
-                    if (!string.IsNullOrEmpty(diskFolder))
+
+                    if (installed || IsAlreadyInstalledExitCode(installExitCode))
                     {
-                        explicitBrowserFolder = diskFolder;
-                        detectedVersion = diskVer ?? "disk";
-                        StartupGuard.WriteBreadcrumb("WebView2 folder located after bootstrap: " + diskFolder);
-                        return true;
+                        if (IsAlreadyInstalledExitCode(installExitCode))
+                        {
+                            StartupGuard.WriteBreadcrumb("WebView2 setup returned 0x80040828 (already installed for system). Re-scanning...");
+                        }
+
+                        for (int i = 0; i < 5; i++)
+                        {
+                            StartupGuard.EnsureNativeWebView2LoaderPublic();
+                            if (WebView2ShoutWindow.IsRuntimeAvailable(out detectedVersion, out diagError))
+                            {
+                                StartupGuard.WriteBreadcrumb("WebView2 available after bootstrap: " + detectedVersion);
+                                return true;
+                            }
+                            diskFolder = FindWebView2FolderOnDisk(out diskVer);
+                            if (!string.IsNullOrEmpty(diskFolder))
+                            {
+                                explicitBrowserFolder = diskFolder;
+                                detectedVersion = diskVer ?? "disk";
+                                StartupGuard.WriteBreadcrumb("WebView2 folder located after bootstrap: " + diskFolder);
+                                return true;
+                            }
+                            System.Threading.Thread.Sleep(600);
+                        }
+
+                        if (IsAlreadyInstalledExitCode(installExitCode))
+                        {
+                            installError = "系统注册表提示 WebView2 已安装（0x80040828），但未找到有效的 msedgewebview2.exe 运行文件（可能被系统精简工具删除）。建议在 Windows 应用设置中修复或下载微软官方安装包重新安装。";
+                        }
                     }
-                    System.Threading.Thread.Sleep(600);
-                }
 
-                if (IsAlreadyInstalledExitCode(installExitCode))
-                {
-                    installError = "系统注册表提示 WebView2 已安装（0x80040828），但未找到有效的 msedgewebview2.exe 运行文件（可能被精简/优化工具损坏）。建议在 Windows 应用设置中修复或重新安装 Microsoft Edge WebView2。";
+                    StartupGuard.WriteBreadcrumb("WebView2 auto-install did not produce usable runtime: " + (installError ?? diagError ?? "unknown") + " | loader=" + (StartupGuard.LastNativeLoaderStatus ?? "none"));
+                    if (!PromptRetryOrOpenDownload(installError ?? diagError))
+                    {
+                        return false;
+                    }
                 }
-            }
-
-            StartupGuard.WriteBreadcrumb("WebView2 auto-install did not produce usable runtime: " + (installError ?? diagError ?? "unknown") + " | loader=" + (StartupGuard.LastNativeLoaderStatus ?? "none"));
-            ShowFallbackNotice(installError ?? diagError);
-            return false;
         }
 
         private static void AddWebViewSearchRoot(System.Collections.Generic.List<string> list, Environment.SpecialFolder folder, string productDir)
@@ -218,10 +229,11 @@ namespace WeGameShoutTool.Ui
             return null;
         }
 
-        private static bool RunAutoInstallDialog(out string error, out int exitCode)
+        private static bool RunAutoInstallDialog(out string error, out int exitCode, out bool userCancelled)
         {
             error = null;
             exitCode = int.MinValue;
+            userCancelled = false;
             bool success = false;
             bool cancelled = false;
             string capturedError = null;
@@ -307,14 +319,14 @@ namespace WeGameShoutTool.Ui
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right
             };
-            Button skipBtn = BuildPillButton("跳过（先用兼容界面）", delegate
+            Button cancelBtn = BuildPillButton("取消并退出", delegate
             {
                 cancelled = true;
-                capturedError = "用户已跳过自动安装";
+                capturedError = "用户已取消自动安装";
                 try { if (runningSetup != null && !runningSetup.HasExited) runningSetup.Kill(); } catch { }
                 dlg.Close();
             });
-            btnRow.Children.Add(skipBtn);
+            btnRow.Children.Add(cancelBtn);
             stack.Children.Add(btnRow);
             card.Child = stack;
             dlg.Content = card;
@@ -400,6 +412,7 @@ namespace WeGameShoutTool.Ui
 
             error = capturedError;
             exitCode = capturedExit;
+            userCancelled = cancelled;
             return success && !cancelled;
         }
 
@@ -461,25 +474,32 @@ namespace WeGameShoutTool.Ui
             return target;
         }
 
-        private static void ShowFallbackNotice(string reason)
+        private static bool PromptRetryOrOpenDownload(string reason)
         {
             try
             {
-                string msg = "未能自动完成 Microsoft Edge WebView2 运行时初始化，将临时以兼容界面启动。\n\n"
+                string msg = "当前电脑缺少 Microsoft Edge WebView2 现代动效界面运行组件，自动补全未能完成。\n\n"
                     + (string.IsNullOrWhiteSpace(reason) ? string.Empty : ("原因：" + reason + "\n\n"))
-                    + "点击“是”可打开微软官方下载页手动安装或修复；\n点击“否”直接进入兼容界面。";
+                    + "• 点击「是」：立即重新尝试自动安装\n"
+                    + "• 点击「否」：打开微软官方下载页手动安装（装好后重新打开本软件即可）\n"
+                    + "• 点击「取消」：退出软件";
                 MessageBoxResult r = MessageBox.Show(
                     msg,
                     "WAGAME 喊话自定义工具",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information,
-                    MessageBoxResult.No);
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.Yes);
                 if (r == MessageBoxResult.Yes)
+                {
+                    return true;
+                }
+                if (r == MessageBoxResult.No)
                 {
                     try { Process.Start(new ProcessStartInfo { FileName = OfficialPageUrl, UseShellExecute = true }); } catch { }
                 }
             }
             catch { }
+            return false;
         }
 
         private static Button BuildPillButton(string text, Action onClick)

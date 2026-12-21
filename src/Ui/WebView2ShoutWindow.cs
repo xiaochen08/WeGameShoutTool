@@ -611,29 +611,26 @@ namespace WeGameShoutTool.Ui
             try
             {
                 TryConfigureLoaderFolder();
-                string userDataDir = Path.Combine(
+                string primaryProfileDir = Path.Combine(
                     StartupGuard.GetSafeLocalAppDataRoot(),
                     "WeGameShoutTool",
                     "WebView2Profile");
-                Directory.CreateDirectory(userDataDir);
 
-                CoreWebView2Environment env;
-                if (!string.IsNullOrEmpty(explicitBrowserFolder) && Directory.Exists(explicitBrowserFolder))
+                try
                 {
-                    try
-                    {
-                        env = await CoreWebView2Environment.CreateAsync(explicitBrowserFolder, userDataDir);
-                    }
-                    catch
-                    {
-                        env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
-                    }
+                    await InitializeWebView2CoreAsync(primaryProfileDir, explicitBrowserFolder);
                 }
-                else
+                catch
                 {
-                    env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                    // Retry once with an isolated fallback profile directory and fresh disk runtime scan
+                    // in case the previous WebView2Profile directory was locked or corrupted.
+                    string fallbackProfileDir = Path.Combine(
+                        Path.GetTempPath(),
+                        "WAGAME-WebView2Profile-" + ToolCompatibility.ToolVersion);
+                    string diskVer;
+                    string scannedFolder = explicitBrowserFolder ?? WebView2Bootstrap.FindWebView2FolderOnDisk(out diskVer);
+                    await InitializeWebView2CoreAsync(fallbackProfileDir, scannedFolder);
                 }
-                await webView.EnsureCoreWebView2Async(env);
 
                 CoreWebView2 core = webView.CoreWebView2;
                 core.Settings.AreDevToolsEnabled = false;
@@ -677,56 +674,46 @@ namespace WeGameShoutTool.Ui
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "现代界面引擎初始化失败：" + ex.Message + "\r\n\r\n可继续使用原生窗口模式。",
+                StartupGuard.WriteBreadcrumb("WebView2ShoutWindow initialization failed: " + ex);
+                MessageBoxResult r = MessageBox.Show(
+                    "现代动效界面引擎初始化失败：" + ex.Message
+                    + "\r\n\r\n请确认系统已正常安装 Microsoft Edge WebView2 运行时，或检查是否被安全软件拦截。"
+                    + "\r\n点击「是」可打开微软官方 WebView2 修复/下载页面，点击「否」关闭软件。",
                     "WAGAME 喊话自定义工具",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                FallbackToNativeWpf();
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Error);
+                if (r == MessageBoxResult.Yes)
+                {
+                    try { Process.Start(new ProcessStartInfo { FileName = WebView2Bootstrap.OfficialPageUrl, UseShellExecute = true }); } catch { }
+                }
+                allowClose = true;
+                DisposeTrayAndWake();
+                try { controller.Dispose(); } catch { }
+                Close();
             }
         }
 
-        private void FallbackToNativeWpf()
+        private async Task InitializeWebView2CoreAsync(string userDataDir, string browserFolder)
         {
-            try
+            Directory.CreateDirectory(userDataDir);
+            CoreWebView2Environment env;
+            string cleanFolder = SanitizeBrowserExecutableFolder(browserFolder);
+            if (!string.IsNullOrEmpty(cleanFolder))
             {
-                allowClose = true;
-                Application app = Application.Current;
-                if (app != null)
+                try
                 {
-                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    env = await CoreWebView2Environment.CreateAsync(cleanFolder, userDataDir);
                 }
-
-                // Release tray icon, wake handle, port 27777 and timers BEFORE creating fallback window
-                DisposeTrayAndWake();
-                try { controller.Dispose(); } catch { }
-                try { Hide(); } catch { }
-
-                AppleShoutWindow fallback = new AppleShoutWindow();
-                if (app != null)
+                catch
                 {
-                    app.MainWindow = fallback;
+                    env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
                 }
-                fallback.Show();
-                if (app != null)
-                {
-                    app.ShutdownMode = ShutdownMode.OnMainWindowClose;
-                }
-
-                // Defer closing the failed WebView2 host window until after any active
-                // CreateSourceWindow / OnSourceInitialized / Loaded stack unwinds cleanly.
-                Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.Background,
-                    new Action(delegate
-                    {
-                        try { Close(); } catch { }
-                    }));
             }
-            catch (Exception fallbackEx)
+            else
             {
-                StartupGuard.WriteBreadcrumb("FallbackToNativeWpf failed: " + fallbackEx);
-                try { controller.AppendLog("失败", "[调用] 回退原生 WPF 窗口失败：" + fallbackEx.Message); } catch { }
+                env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
             }
+            await webView.EnsureCoreWebView2Async(env);
         }
 
         private void OnWindowStateChanged(object sender, EventArgs e)
