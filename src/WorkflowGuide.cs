@@ -5,7 +5,7 @@ namespace WeGameShoutTool
         public const string ProductSignature = "B站:bia哩bia哩";
         public const string ProductHomeUrl = "https://space.bilibili.com/53391408?spm_id_from=333.788.0.0";
         public const string SecuritySoftwareNotice = "安全软件可能拦截本工具关闭 WeGame 子进程或写入 WeGame 缓存。若安全软件弹出拦截，请仅允许本工具本次操作，或将当前工具 EXE 加入信任列表。不要退出或长期关闭全部防护；本工具也不会自动修改安全软件设置。";
-        public const string CustomOverrideFallbackNotice = "已打开 WeGame 自定义修改功能。\r\n\r\n如果软件未生效，请在 WeGame 页面手动修改并保存即可。";
+        public const string CustomOverrideFallbackNotice = "重要提示：虽然软件应用成功，但 WeGame 页面内可能不显示或显示不正确，请不要看 WeGame，直接进游戏内确认即可。\r\n\r\n已打开 WeGame 自定义修改功能；如果软件未生效，请在 WeGame 页面手动修改并保存即可。";
 
         public static string GetInstruction(
             bool weGameRunning,

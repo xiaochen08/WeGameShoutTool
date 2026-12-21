@@ -96,8 +96,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.37.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.37.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.38.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.38.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -738,7 +738,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.37", "tool version is centralized at 6.37");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.38", "tool version is centralized at 6.38");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
@@ -782,7 +782,7 @@ internal static class SourcePatchTests
                 string readyGuide = (string)getInstruction.Invoke(null, new object[] { false, true, true, true, false, false });
                 Check(readyGuide == "第3步：点击②，工具会安装强力覆盖补丁并重新打开 WeGame。", "stopped workflow explains strong override install and restart");
                 string doneGuide = (string)getInstruction.Invoke(null, new object[] { false, true, true, true, false, true });
-                Check(doneGuide.Contains("已打开 WeGame 自定义修改功能") && doneGuide.Contains("如果软件未生效，请在 WeGame 页面手动修改并保存即可"), "completed workflow gives the manual WeGame fallback");
+                Check(doneGuide.Contains("不要看 WeGame") && doneGuide.Contains("进游戏") && doneGuide.Contains("已打开 WeGame 自定义修改功能") && doneGuide.Contains("如果软件未生效，请在 WeGame 页面手动修改并保存即可"), "completed workflow warns not to rely on WeGame UI display and gives the manual WeGame fallback");
 
                 string notSeenBlock = (string)getApplyBlock.Invoke(null, new object[] { false, false, true, true, false });
                 Check(notSeenBlock == "目前未检测到 WeGame 正在运行，请先打开 WeGame。\r\n\r\n检测到以后，请退出 WeGame，再点击②应用。", "first apply block is short and explicit");

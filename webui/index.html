@@ -348,7 +348,59 @@
     align-items: center;
     justify-content: flex-end;
     height: 100%;
-    gap: 2px;
+    gap: 6px;
+  }
+
+  .bj-clock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--divider);
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-app-region: no-drag;
+  }
+  .bj-clock-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green-dot);
+    box-shadow: 0 0 0 2px rgba(52, 199, 89, 0.18);
+    animation: bjPulse 2.4s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes bjPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.88); }
+  }
+  .bj-clock-hero {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 980px;
+    background: var(--bg-surface);
+    border: 1px solid var(--divider);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bj-clock-hero strong {
+    color: var(--text-1);
+    font-weight: 600;
   }
 
   .icon-btn {
@@ -1579,6 +1631,34 @@
   .preset-dot.warn { background: var(--amber-dot); }
   .preset-tab.active .preset-dot.ok {
     box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.24);
+  }
+  .preset-dot.syncing {
+    width: 11px;
+    height: 11px;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 1.8px solid rgba(0, 113, 227, 0.22);
+    border-top-color: var(--blue);
+    animation: presetSpin 0.55s linear infinite;
+  }
+  [data-theme="dark"] .preset-dot.syncing {
+    border-color: rgba(90, 163, 255, 0.24);
+    border-top-color: #7ab8ff;
+  }
+  @keyframes presetSpin {
+    to { transform: rotate(360deg); }
+  }
+  .preset-tab.is-syncing::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(0, 113, 227, 0.10) 50%, transparent 100%);
+    transform: translateX(-100%);
+    animation: presetSheen 380ms var(--ease-out) forwards;
+    pointer-events: none;
+  }
+  @keyframes presetSheen {
+    to { transform: translateX(100%); }
   }
   .preset-meta {
     width: 100%;
@@ -3118,7 +3198,7 @@
       </div>
       <span class="brand-name">WAGAME 喊话</span>
       <button class="brand-author" id="navAuthorPill" type="button" title="打开 B 站作者主页（bia哩bia哩）">bia哩bia哩</button>
-      <span class="brand-ver" id="verTag">V6.37</span>
+      <span class="brand-ver" id="verTag">V6.38</span>
     </div>
 
     <nav class="nav-center" id="navCenter" aria-label="主导航">
@@ -3137,6 +3217,10 @@
     </nav>
 
     <div class="nav-right">
+      <div class="bj-clock-pill" id="bjClockNav" title="标准北京时间 (UTC+8)">
+        <span class="bj-clock-dot"></span>
+        <span id="bjClockNavText">北京时间 --:--:--</span>
+      </div>
       <button class="icon-btn" id="themeBtn" title="切换浅色 / 深色外观">
         <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
           <circle cx="12" cy="12" r="4"></circle>
@@ -3167,9 +3251,16 @@
         <div class="hero-row">
           <div>
             <h1 class="hero-title">自定义喊话</h1>
-            <p class="hero-sub" id="heroSub">编辑 10 条游戏内快捷键短句，自动保存并在打开 WeGame 辅助设置后持续同步。</p>
+            <p class="hero-sub" id="heroSub">编辑 10 条游戏内快捷键短句。注意：虽然软件应用成功，但 WeGame 内可能不显示或显示不正确，请不要看 WeGame，直接进游戏内确认。</p>
           </div>
           <div class="hero-cta-group">
+            <div class="bj-clock-hero" id="bjClockHero" title="标准北京时间 (UTC+8)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:.75">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15.5 14"></polyline>
+              </svg>
+              <span>北京时间 <strong id="bjClockHeroText">--:--:--</strong></span>
+            </div>
             <div class="next-cue" id="nextActionCue" role="status" aria-live="polite">
               <span class="cue-dot"></span>
               <span id="nextActionCueText">正在检查状态…</span>
@@ -3523,7 +3614,7 @@
       <span>B 站原创制作</span>
     </div>
     <h2 class="creator-title" id="creatorModalTitle">由 B 站用户 <span class="creator-id">bia哩bia哩</span> 制作</h2>
-    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.37</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
+    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.38</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
     <div class="creator-actions">
       <button class="creator-bili-btn" id="creatorOpenBiliBtn" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3545,7 +3636,7 @@
   <div class="creator-card" style="width:min(420px, calc(100vw - 36px));text-align:left;align-items:stretch;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
       <span class="creator-badge" style="margin-bottom:0;background:var(--blue-soft);border-color:var(--blue-ring);color:var(--blue);">发现新版本</span>
-      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.37 → V6.38</span>
+      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.38 → V6.39</span>
     </div>
     <h2 class="creator-title" id="updateModalTitle" style="font-size:17px;">有新版本可用</h2>
     <pre id="updateNotes" style="margin:10px 0 14px;padding:10px 12px;max-height:160px;overflow:auto;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--divider);font-family:inherit;font-size:12px;line-height:1.55;color:var(--text-2);white-space:pre-wrap;word-break:break-word;"></pre>
@@ -3872,7 +3963,13 @@
     if (s.isPatchReady && !tm.pageConnected && s.hasConfirmed) {
       return {
         tone: "accent",
-        text: "补丁已就绪！请在 WeGame 打开「英雄联盟 → 辅助设置 → 其他辅助」，等待第 3 步显示「已核对」。"
+        text: "补丁已应用成功！打开一次 WeGame 辅助设置即可激活同步。注意：WeGame 内可能不显示或显示不正确，请不要看 WeGame，直接进游戏内确认。"
+      };
+    }
+    if (s.isPatchReady && s.hasConfirmed && tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
+      return {
+        tone: "success",
+        text: "软件已应用成功！重要提醒：WeGame 页面内可能不显示或显示不正确（属正常现象），请不要看 WeGame，直接进游戏内确认即可。"
       };
     }
     return null;
@@ -3939,7 +4036,7 @@
     } else if (tm.serverTone === "danger") {
       cueMode = "is-danger"; cueText = "同步异常，请点第 3 步查看诊断";
     } else if (tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
-      cueMode = "is-done"; cueText = "3 步已全部就绪 · 可直接启动游戏";
+      cueMode = "is-done"; cueText = "应用成功 · 勿看 WeGame 显示，直接进游戏确认";
     } else {
       cueMode = "is-next"; cueText = "下一步：打开 WeGame 辅助页完成第 3 步";
     }
@@ -3994,7 +4091,7 @@
     } else if (tm.serverTone === "danger") {
       s3Mode = "danger"; s3Tag = "异常"; s3Val = compactCover(tm.serverText); s3Meta = "点击查看失败原因"; s3Btn = "查看诊断"; s3Style = "pill-danger";
     } else if (tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
-      s3Mode = "done"; s3Tag = "已就绪"; s3Val = compactCover(tm.serverText); s3Meta = "已核对 · 可启动游戏"; s3Btn = "再次复检"; s3Style = "pill-neutral";
+      s3Mode = "done"; s3Tag = "已就绪"; s3Val = compactCover(tm.serverText); s3Meta = "勿看 WeGame 显示 · 进游戏确认"; s3Btn = "再次复检"; s3Style = "pill-neutral";
     } else if (tm.pageConnected) {
       s3Mode = readyForStep3 ? "next" : "idle"; s3Tag = readyForStep3 ? "核对中" : "已连接"; s3Val = s.hasConfirmed ? "同步核对中" : "等待第 1 步"; s3Meta = "WeGame 页面已连接"; s3Btn = "立即复检"; s3Style = readyForStep3 ? "pill-primary" : "pill-neutral";
     } else if (readyForStep3) {
@@ -4035,7 +4132,10 @@
     $("footPauseBtn").textContent = s.protectionPaused ? "恢复自动恢复" : "暂停自动恢复";
     $("footPauseBtn").disabled = s.patchBusy || !s.serverRunning;
 
-    // Sync inline template picker badge in editor header
+    // Sync inline template picker badge in editor header (including fast preset label sync)
+    if (typeof s.selectedTemplateLabel === "string") {
+      state.selectedTplLabel = s.selectedTemplateLabel;
+    }
     updateTplPickerUI();
 
     // Progress bar on card top edge
@@ -4908,6 +5008,29 @@
     }, ms || 2400);
   }
 
+  let presetSyncingIdx = -1;
+  let presetSyncTimer = null;
+
+  function triggerPresetOptimisticSwitch(targetIndex) {
+    if (state.app && state.app.patchBusy) {
+      showToast("正在安装覆盖，请稍候再切换预设", "warning", 1600);
+      return;
+    }
+    presetSyncingIdx = targetIndex;
+    if (presetSyncTimer) clearTimeout(presetSyncTimer);
+    if (state.presets && Array.isArray(state.presets.items)) {
+      state.presets.activeIndex = targetIndex;
+      state.presets.items.forEach(it => { it.isCurrent = (it.index === targetIndex); });
+      renderPresets(state.presets);
+    }
+    send({ type: "switchPreset", index: targetIndex });
+    presetSyncTimer = setTimeout(() => {
+      presetSyncingIdx = -1;
+      presetSyncTimer = null;
+      if (state.presets) renderPresets(state.presets);
+    }, 320);
+  }
+
   function renderPresets(payload) {
     if (!payload || !Array.isArray(payload.items)) return;
     // Preserve active inline rename input so background auto-save pushes never wipe typed text
@@ -4922,10 +5045,11 @@
     grid.innerHTML = "";
 
     payload.items.forEach(item => {
+      const isSyncing = (presetSyncingIdx === item.index && item.isCurrent);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "preset-tab" + (item.isCurrent ? " active" : "");
-      btn.title = "点击切换到「" + item.name + "」并自动应用到 WeGame · 右键或双击可重命名";
+      btn.className = "preset-tab" + (item.isCurrent ? " active" : "") + (isSyncing ? " is-syncing" : "");
+      btn.title = "点击立即切换到「" + item.name + "」并同步 · 右键或双击可重命名";
       btn.setAttribute("aria-pressed", item.isCurrent ? "true" : "false");
 
       const top = document.createElement("div");
@@ -4971,44 +5095,37 @@
       }
 
       const dot = document.createElement("span");
-      dot.className = "preset-dot " + (item.lastSynced ? "ok" : (item.isValid ? "" : "warn"));
-      dot.title = item.lastSynced ? "已同步到受保护方案" : (item.isValid ? "就绪，点击切换同步" : "需补齐 10 条合法内容");
+      dot.className = "preset-dot " + (isSyncing ? "syncing" : (item.lastSynced ? "ok" : (item.isValid ? "" : "warn")));
+      dot.title = isSyncing ? "正在同步预设方案…" : (item.lastSynced ? "已同步到受保护方案" : (item.isValid ? "就绪，点击切换同步" : "需补齐 10 条合法内容"));
       top.appendChild(dot);
 
       const meta = document.createElement("span");
       meta.className = "preset-meta";
-      if (item.isCurrent) {
+      if (isSyncing) {
+        meta.textContent = "正在同步方案…";
+      } else if (item.isCurrent) {
         meta.textContent = item.lastSynced ? "使用中 · 已同步" : (item.isValid ? "使用中 · 待保存" : "使用中 · 待完善");
       } else {
         meta.textContent = item.preview ? item.preview : (item.filledCount + "/10 条");
       }
 
       btn.append(top, meta);
-      let clickTimer = null;
       btn.addEventListener("click", () => {
         if (state.editingPresetIdx === item.index) return;
-        if (clickTimer) clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => {
-          clickTimer = null;
-          if (state.editingPresetIdx === item.index) return;
-          if (state.app && state.app.patchBusy) {
-            showToast("正在安装覆盖，请稍候再切换预设", "warning", 1600);
-            return;
-          }
-          send({ type: "switchPreset", index: item.index });
-        }, 210);
+        if (item.isCurrent && presetSyncingIdx !== item.index) return;
+        triggerPresetOptimisticSwitch(item.index);
       });
       btn.addEventListener("dblclick", ev => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+        presetSyncingIdx = -1;
         state.editingPresetIdx = item.index;
         renderPresets(state.presets);
       });
       btn.addEventListener("contextmenu", ev => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+        presetSyncingIdx = -1;
         state.editingPresetIdx = item.index;
         renderPresets(state.presets);
       });
@@ -5032,9 +5149,9 @@
     switch (msg.type) {
       case "init":
         state.initialized = true;
-        $("verTag").textContent = "V" + (msg.version || "6.37");
-        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.37") + " · 就绪";
-        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.37");
+        $("verTag").textContent = "V" + (msg.version || "6.38");
+        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.38") + " · 就绪";
+        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.38");
         if (msg.upgradeNotice) {
           setTimeout(() => showToast(msg.upgradeNotice, "success", 4200), 500);
         }
@@ -5776,7 +5893,7 @@
         try { document.activeElement.blur(); } catch (_) {}
       }
       state.composingRow = -1;
-      send({ type: "switchPreset", index: Number(ev.key) - 1 });
+      triggerPresetOptimisticSwitch(Number(ev.key) - 1);
       return;
     }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
@@ -5798,6 +5915,35 @@
       ev.preventDefault(); send({ type: "redo" });
     }
   });
+
+  (function startBeijingClock() {
+    const pad2 = n => (n < 10 ? "0" + n : String(n));
+    const weekDays = ["日", "一", "二", "三", "四", "五", "六"];
+    function tickClock() {
+      // Strictly compute UTC+8 Beijing Time independent of local OS timezone misconfiguration
+      const bj = new Date(Date.now() + 8 * 3600 * 1000);
+      const y = bj.getUTCFullYear();
+      const m = pad2(bj.getUTCMonth() + 1);
+      const d = pad2(bj.getUTCDate());
+      const hh = pad2(bj.getUTCHours());
+      const mm = pad2(bj.getUTCMinutes());
+      const ss = pad2(bj.getUTCSeconds());
+      const wk = "星期" + weekDays[bj.getUTCDay()];
+      const timeStr = hh + ":" + mm + ":" + ss;
+      const fullDateStr = y + "-" + m + "-" + d + " " + timeStr;
+      const tipStr = "标准北京时间 · " + y + "年" + m + "月" + d + "日 " + wk + " " + timeStr;
+      const navEl = $("bjClockNavText");
+      const navWrap = $("bjClockNav");
+      const heroEl = $("bjClockHeroText");
+      const heroWrap = $("bjClockHero");
+      if (navEl) navEl.textContent = "北京时间 " + timeStr;
+      if (navWrap) navWrap.title = tipStr;
+      if (heroEl) heroEl.textContent = fullDateStr;
+      if (heroWrap) heroWrap.title = tipStr;
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+  })();
 
   if (bridge) {
     bridge.addEventListener("message", ev => handleMsg(ev.data));
@@ -5847,7 +5993,7 @@
       ]
     });
     state.logs = [
-      { time: "19:58:01", level: "信息", message: "工具启动：V6.37（WebView2 硬件加速渲染）", tone: "neutral" },
+      { time: "19:58:01", level: "信息", message: "工具启动：V6.38（WebView2 硬件加速渲染）", tone: "neutral" },
       { time: "19:58:02", level: "检测", message: "检测到 WeGame 6.8.0.12155，助手 5.15.1.1018，版本校验通过。", tone: "neutral" },
       { time: "19:58:05", level: "同步", message: "WeGame 已读取本地喊话接口，累计请求 12 次。", tone: "accent" },
       { time: "19:58:12", level: "成功", message: "WeGame 已确认保存当前喊话，强力覆盖生效（纯净模式：关闭，一键喊话：开启）。", tone: "success" }

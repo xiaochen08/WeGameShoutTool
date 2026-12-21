@@ -1390,6 +1390,7 @@ namespace WeGameShoutTool.Ui
                 progressTone = ToneToString(controller.ProgressTone),
                 phraseFilePath = controller.PhraseFilePath ?? string.Empty,
                 logFilePath = controller.LogFilePath ?? string.Empty,
+                selectedTemplateLabel = controller.SelectedTemplateLabel ?? string.Empty,
                 authorUrl = WorkflowGuide.ProductHomeUrl,
                 authorSignature = WorkflowGuide.ProductSignature,
                 weGame = new

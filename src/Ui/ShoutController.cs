@@ -399,6 +399,15 @@ namespace WeGameShoutTool.Ui
             {
                 server.Stop();
             }
+            bool lockTaken = false;
+            try
+            {
+                System.Threading.Monitor.TryEnter(presetDiskIoLock, 1500, ref lockTaken);
+            }
+            finally
+            {
+                if (lockTaken) System.Threading.Monitor.Exit(presetDiskIoLock);
+            }
             AppendLog("信息", "工具关闭。");
         }
 
@@ -1885,7 +1894,12 @@ namespace WeGameShoutTool.Ui
 
                 if (restartSucceeded)
                 {
-                    RaiseInfo("等待 WeGame 确认", "强力覆盖补丁已安装。\n\n" + WorkflowGuide.CustomOverrideFallbackNotice + "\n\n请在 WeGame 打开：英雄联盟 → 辅助设置 → 其他辅助。\n\n显示「已核对」后即可进入游戏，期间请保持本工具运行。", SemanticTone.Success);
+                    RaiseInfo(
+                        "补丁已应用 · 请进游戏内确认",
+                        "强力覆盖补丁已应用成功！\n\n"
+                        + "【重要提醒】虽然软件应用成功，但 WeGame 页面内可能不会刷新显示（或显示不正确），请不要看 WeGame 页面，直接进游戏内按快捷键确认即可！\n\n"
+                        + "（首次安装后请打开一次 WeGame「英雄联盟 → 辅助设置 → 其他辅助」激活后台同步，期间保持本工具运行。）",
+                        SemanticTone.Success);
                 }
                 else
                 {
@@ -2664,36 +2678,58 @@ namespace WeGameShoutTool.Ui
             return arr;
         }
 
-        private void PersistPresetStore()
+        private readonly object presetDiskIoLock = new object();
+
+        private void PersistPresetStore(bool asyncDisk = true)
         {
             if (presetStore == null) return;
-            string tmp = presetsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string jsonSnapshot;
             try
             {
-                Directory.CreateDirectory(toolDirectory);
-                string json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 }.Serialize(presetStore);
-                File.WriteAllText(tmp, json, new UTF8Encoding(false));
-                using (FileStream fs = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    fs.Flush(true);
-                }
-                if (File.Exists(presetsFile))
-                {
-                    try { File.Replace(tmp, presetsFile, null, true); }
-                    catch { File.Copy(tmp, presetsFile, true); }
-                }
-                else
-                {
-                    File.Move(tmp, presetsFile);
-                }
+                jsonSnapshot = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 }.Serialize(presetStore);
             }
             catch (Exception ex)
             {
-                AppendLog("警告", "保存预设方案失败：" + ex.Message);
+                AppendLog("警告", "序列化预设方案失败：" + ex.Message);
+                return;
             }
-            finally
+
+            if (asyncDisk && !Closing)
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                Task.Run(delegate { WritePresetJsonToDisk(jsonSnapshot); });
+            }
+            else
+            {
+                WritePresetJsonToDisk(jsonSnapshot);
+            }
+        }
+
+        private void WritePresetJsonToDisk(string jsonSnapshot)
+        {
+            lock (presetDiskIoLock)
+            {
+                string tmp = presetsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    Directory.CreateDirectory(toolDirectory);
+                    File.WriteAllText(tmp, jsonSnapshot, new UTF8Encoding(false));
+                    if (File.Exists(presetsFile))
+                    {
+                        try { File.Replace(tmp, presetsFile, null, true); }
+                        catch { File.Copy(tmp, presetsFile, true); }
+                    }
+                    else
+                    {
+                        File.Move(tmp, presetsFile);
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
             }
         }
 
@@ -2794,6 +2830,7 @@ namespace WeGameShoutTool.Ui
 
             presetStore.activeIndex = targetIndex;
             ShoutPresetSlot nextSlot = presetStore.presets[targetIndex];
+            string slotName = nextSlot.name;
 
             suppressPresetSync = true;
             try
@@ -2804,91 +2841,108 @@ namespace WeGameShoutTool.Ui
                 }
                 lastRecordedSnapshot = ClonePhrases(CurrentPhrases);
                 SelectedTemplateLabel = nextSlot.sourceLabel ?? string.Empty;
-                PersistDraft(ClonePhrases(CurrentPhrases), "已切换预设「" + nextSlot.name + "」。");
+
+                string[] trimmed = GetTrimmedPhrases();
+                SetDraftState(trimmed, "已保存");
+                DraftDirty = false;
+
+                string validation = Patcher.ValidatePhrasesForTesting(trimmed);
+                string weGameValidation = validation == null ? Patcher.ValidatePhrasesForWeGameForTesting(trimmed) : validation;
+                SafetyFinding finding = weGameValidation == null ? SafetyTextPolicy.CheckAllForTesting(trimmed) : null;
+
+                if (weGameValidation != null || finding != null)
+                {
+                    nextSlot.lastSynced = false;
+                    PersistPresetStore(true);
+                    UpdateSafetyAndDiff();
+                    if (PhrasesChanged != null) PhrasesChanged();
+                    if (PresetsChanged != null) PresetsChanged();
+                    string reason = weGameValidation ?? ("第 " + finding.LineNumber + " 条未通过本地安全检查");
+                    RaiseToast("已切到「" + slotName + "」· " + reason, SemanticTone.Warning, 3200);
+                    string[] draftSnapshot = ClonePhrases(trimmed);
+                    Task.Run(delegate
+                    {
+                        lock (presetDiskIoLock)
+                        {
+                            Patcher.SavePhrasesFileForTesting(phraseFile, draftSnapshot);
+                        }
+                    });
+                    AppendLog("提示", "已切换预设「" + slotName + "」，但暂未同步到 WeGame：" + reason);
+                    return;
+                }
+
+                string nextHash = PhrasePlanSnapshot.ComputeHash(trimmed);
+                if (HasConfirmedContent && protectedState.Confirmed != null
+                    && string.Equals(protectedState.Confirmed.ContentHash, nextHash, StringComparison.Ordinal))
+                {
+                    nextSlot.lastSynced = true;
+                    PersistPresetStore(true);
+                    UpdateSafetyAndDiff();
+                    if (PhrasesChanged != null) PhrasesChanged();
+                    if (PresetsChanged != null) PresetsChanged();
+                    RaiseToast("当前已在使用「" + slotName + "」（V" + protectedState.Confirmed.ContentVersion + " 已同步）", SemanticTone.Success, 1800);
+                    string[] draftSnapshot = ClonePhrases(trimmed);
+                    Task.Run(delegate
+                    {
+                        lock (presetDiskIoLock)
+                        {
+                            Patcher.SavePhrasesFileForTesting(phraseFile, draftSnapshot);
+                        }
+                    });
+                    return;
+                }
+
+                PhrasePlanSnapshot confirmed = protectedState.PrepareConfirmation();
+                protectedState.SetConfirmed(confirmed);
+                currentJson = Patcher.BuildPhrasesJson(confirmed.Phrases);
+                HasConfirmedContent = true;
+                if (server != null)
+                {
+                    server.ResetSyncResult();
+                    lastObservedSyncResultCode = int.MinValue;
+                    lastObservedInGameGateWarning = null;
+                }
+                nextSlot.lastSynced = true;
+                PersistPresetStore(true);
+                UpdateProtectedPlanStatus(confirmed, false);
+                UpdateSafetyAndDiff();
+                if (PhrasesChanged != null) PhrasesChanged();
+                if (PresetsChanged != null) PresetsChanged();
+
+                if (IsPatchReady)
+                {
+                    RaiseToast("已切到「" + slotName + "」V" + confirmed.ContentVersion + " · 进游戏确认即可（勿看 WeGame 显示）", SemanticTone.Success, 2600);
+                }
+                else
+                {
+                    RaiseToast("已切到「" + slotName + "」并保存 V" + confirmed.ContentVersion + " · 装好补丁后生效", SemanticTone.Accent, 2600);
+                }
+
+                string[] draftCopy = ClonePhrases(trimmed);
+                PhrasePlanSnapshot confirmedCopy = confirmed;
+                Task.Run(delegate
+                {
+                    PhrasePersistenceResult protectedSaved;
+                    lock (presetDiskIoLock)
+                    {
+                        Patcher.SavePhrasesFileForTesting(phraseFile, draftCopy);
+                        protectedSaved = PhrasePlanStore.TrySaveConfirmed(protectedPlanFile, confirmedCopy);
+                    }
+                    if (!protectedSaved.Succeeded)
+                    {
+                        PostToUi(delegate
+                        {
+                            AppendLog("失败", "预设切换写入受保护方案失败：" + (protectedSaved.Error ?? "未知错误"));
+                            RaiseToast("「" + slotName + "」落盘保存失败：" + (protectedSaved.Error ?? "未知错误"), SemanticTone.Danger, 3200);
+                        });
+                    }
+                });
+
+                AppendLog("调用", "一键切换预设「" + slotName + "」并自动同步受保护方案 V" + confirmed.ContentVersion + "（摘要 " + ShoutViewModel.ShortHash(confirmed.ContentHash) + "）。");
             }
             finally
             {
                 suppressPresetSync = false;
-            }
-
-            // Auto-validate & push directly to protected WeGame sync store so it works immediately in-game
-            string[] trimmed = GetTrimmedPhrases();
-            string validation = Patcher.ValidatePhrasesForTesting(trimmed);
-            string weGameValidation = validation == null ? Patcher.ValidatePhrasesForWeGameForTesting(trimmed) : validation;
-            SafetyFinding finding = weGameValidation == null ? SafetyTextPolicy.CheckAllForTesting(trimmed) : null;
-
-            if (weGameValidation != null || finding != null)
-            {
-                nextSlot.lastSynced = false;
-                PersistPresetStore();
-                RaisePhrasesChanged();
-                RaiseTemplateChanged();
-                UpdateSafetyAndDiff();
-                if (PresetsChanged != null) PresetsChanged();
-                string reason = weGameValidation ?? ("第 " + finding.LineNumber + " 条未通过本地安全检查");
-                AppendLog("提示", "已切换预设「" + nextSlot.name + "」，但暂未同步到 WeGame：" + reason);
-                RaiseToast("已切到「" + nextSlot.name + "」· " + reason, SemanticTone.Warning, 3200);
-                RaiseStateUpdated();
-                return;
-            }
-
-            // Short-circuit if confirmed plan already matches this exact preset content (prevents version bump & receipt reset)
-            string nextHash = PhrasePlanSnapshot.ComputeHash(trimmed);
-            if (HasConfirmedContent && protectedState.Confirmed != null
-                && string.Equals(protectedState.Confirmed.ContentHash, nextHash, StringComparison.Ordinal))
-            {
-                nextSlot.lastSynced = true;
-                PersistPresetStore();
-                UpdateSafetyAndDiff();
-                RaisePhrasesChanged();
-                RaiseTemplateChanged();
-                if (PresetsChanged != null) PresetsChanged();
-                RaiseToast("当前已在使用「" + nextSlot.name + "」（V" + protectedState.Confirmed.ContentVersion + " 已同步）", SemanticTone.Success, 2000);
-                RaiseStateUpdated();
-                return;
-            }
-
-            PhrasePlanSnapshot confirmed = protectedState.PrepareConfirmation();
-            PhrasePersistenceResult protectedSaved = PhrasePlanStore.TrySaveConfirmed(protectedPlanFile, confirmed);
-            if (!protectedSaved.Succeeded)
-            {
-                nextSlot.lastSynced = false;
-                PersistPresetStore();
-                UpdateSafetyAndDiff();
-                RaisePhrasesChanged();
-                RaiseTemplateChanged();
-                if (PresetsChanged != null) PresetsChanged();
-                AppendLog("失败", "预设切换写入受保护方案失败：" + (protectedSaved.Error ?? "未知错误"));
-                RaiseToast("已切到「" + nextSlot.name + "」，但同步写入失败", SemanticTone.Warning, 3000);
-                RaiseStateUpdated();
-                return;
-            }
-
-            protectedState.SetConfirmed(confirmed);
-            currentJson = Patcher.BuildPhrasesJson(confirmed.Phrases);
-            HasConfirmedContent = true;
-            if (server != null)
-            {
-                server.ResetSyncResult();
-                lastObservedSyncResultCode = int.MinValue;
-                lastObservedInGameGateWarning = null;
-            }
-            nextSlot.lastSynced = true;
-            PersistPresetStore();
-            UpdateProtectedPlanStatus(confirmed, false);
-            UpdateSafetyAndDiff();
-            RaisePhrasesChanged();
-            RaiseTemplateChanged();
-            if (PresetsChanged != null) PresetsChanged();
-            AppendLog("调用", "一键切换预设「" + nextSlot.name + "」并自动同步受保护方案 V" + confirmed.ContentVersion + "（摘要 " + ShoutViewModel.ShortHash(confirmed.ContentHash) + "）。");
-
-            if (IsPatchReady)
-            {
-                RaiseToast("已切到「" + nextSlot.name + "」并应用 V" + confirmed.ContentVersion + " · 游戏内即将生效", SemanticTone.Success, 2800);
-            }
-            else
-            {
-                RaiseToast("已切到「" + nextSlot.name + "」并保存 V" + confirmed.ContentVersion + " · 装好补丁后自动生效", SemanticTone.Accent, 3000);
             }
         }
 
