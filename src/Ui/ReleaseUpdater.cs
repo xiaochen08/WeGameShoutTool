@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -25,13 +26,16 @@ namespace WeGameShoutTool.Ui
     }
 
     /// <summary>
-    /// GitHub Releases 更新检查与下载器：
-    /// 指向 https://api.github.com/repos/xiaochen08/WeGameShoutTool/releases/latest
-    /// 下载完成后启动新 EXE，由新版的 VersionAuthority + SingleInstanceGuard 自动关闭旧版并接管。
+    /// GitHub Releases 更新检查与下载器（免疫 api.github.com 匿名 60次/小时 403 限流）：
+    /// 1. 主通道：通过 https://github.com/.../releases/latest 的 302 Location 提取最新 tag（零 API 限流）。
+    /// 2. 资产解析：通过 .../releases/expanded_assets/{tag} 提取最新 .exe 下载直链（零 API 限流）。
+    /// 3. 更新日志：尽力从 api.github.com 拉取正文，若遇到 403 限流静默降级为简洁提示，不影响升级。
+    /// 4. 兜底通道：若主通道异常，回退至 REST API 并提供友好的错误说明。
     /// </summary>
     public static class ReleaseUpdater
     {
         public const string RepoSlug = "xiaochen08/WeGameShoutTool";
+        public const string LatestReleasePageUrl = "https://github.com/" + RepoSlug + "/releases/latest";
         public const string LatestReleaseApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
         public const string ReleasesPageUrl = "https://github.com/" + RepoSlug + "/releases";
 
@@ -51,9 +55,186 @@ namespace WeGameShoutTool.Ui
                 HtmlUrl = ReleasesPageUrl
             };
 
+            EnsureTls12();
+
+            // Primary channel: GitHub web redirect (NO REST API rate limit!)
+            string webError = null;
+            if (TryCheckViaWebRedirect(result, out webError))
+            {
+                return result;
+            }
+
+            // Fallback channel: REST API
+            string apiError = null;
+            if (TryCheckViaRestApi(result, out apiError))
+            {
+                return result;
+            }
+
+            result.Error = !string.IsNullOrWhiteSpace(apiError) ? apiError : (webError ?? "检查更新失败，请稍后重试。");
+            return result;
+        }
+
+        private static bool TryCheckViaWebRedirect(ReleaseUpdateInfo result, out string error)
+        {
+            error = null;
             try
             {
-                EnsureTls12();
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(LatestReleasePageUrl);
+                req.Method = "GET";
+                req.UserAgent = "WAGAMEShoutTool/" + ToolCompatibility.ToolVersion;
+                req.AllowAutoRedirect = false;
+                req.Timeout = 10000;
+                req.ReadWriteTimeout = 10000;
+
+                string location = null;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if ((int)resp.StatusCode >= 300 && (int)resp.StatusCode < 400)
+                    {
+                        location = resp.Headers["Location"];
+                    }
+                    else if (resp.ResponseUri != null)
+                    {
+                        location = resp.ResponseUri.AbsoluteUri;
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(location))
+                {
+                    error = "未能获取最新版本跳转地址。";
+                    return false;
+                }
+
+                int tagIdx = location.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                if (tagIdx < 0)
+                {
+                    // Repo might have no releases yet
+                    if (location.EndsWith("/releases", StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.HasUpdate = false;
+                        result.LatestVersion = result.CurrentVersion;
+                        return true;
+                    }
+                    error = "未解析到最新版本标签。";
+                    return false;
+                }
+
+                string tag = Uri.UnescapeDataString(location.Substring(tagIdx + "/releases/tag/".Length).Trim().TrimEnd('/'));
+                int qIdx = tag.IndexOfAny(new char[] { '?', '#' });
+                if (qIdx >= 0) tag = tag.Substring(0, qIdx);
+
+                string latestVer = tag.TrimStart('v', 'V');
+                result.TagName = tag;
+                result.LatestVersion = latestVer;
+                result.HtmlUrl = "https://github.com/" + RepoSlug + "/releases/tag/" + Uri.EscapeDataString(tag);
+                result.Title = "WAGAME 喊话自定义工具 V" + latestVer;
+                result.HasUpdate = !string.IsNullOrWhiteSpace(latestVer)
+                    && VersionAuthority.CompareVersionStrings(latestVer, result.CurrentVersion) > 0;
+
+                if (result.HasUpdate)
+                {
+                    TryResolveAssetViaExpandedAssets(tag, result);
+                    TryEnrichNotesViaApi(tag, result);
+                    if (string.IsNullOrWhiteSpace(result.Notes))
+                    {
+                        result.Notes = "检测到新版本 V" + latestVer + "，点击「立即下载并更新」即可自动下载并无缝升级。";
+                    }
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "无法连接 GitHub（" + ex.Message + "）。";
+                return false;
+            }
+        }
+
+        private static void TryResolveAssetViaExpandedAssets(string tag, ReleaseUpdateInfo result)
+        {
+            try
+            {
+                string url = "https://github.com/" + RepoSlug + "/releases/expanded_assets/" + Uri.EscapeDataString(tag);
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "WAGAMEShoutTool/" + ToolCompatibility.ToolVersion;
+                req.Timeout = 10000;
+                req.ReadWriteTimeout = 10000;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+                string html;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
+                {
+                    html = sr.ReadToEnd();
+                }
+
+                string pattern = "href=\"(/" + Regex.Escape(RepoSlug) + "/releases/download/[^\"]+\\.exe)\"";
+                MatchCollection matches = Regex.Matches(html, pattern, RegexOptions.IgnoreCase);
+                string bestHref = null;
+                foreach (Match m in matches)
+                {
+                    string href = m.Groups[1].Value;
+                    if (href.IndexOf("WAGAME", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        bestHref = href;
+                        break;
+                    }
+                    if (bestHref == null) bestHref = href;
+                }
+                if (!string.IsNullOrEmpty(bestHref))
+                {
+                    result.DownloadUrl = "https://github.com" + bestHref;
+                    int slash = bestHref.LastIndexOf('/');
+                    result.AssetName = slash >= 0 ? Uri.UnescapeDataString(bestHref.Substring(slash + 1)) : ("WAGAME-v" + result.LatestVersion + ".exe");
+                }
+            }
+            catch
+            {
+                // Ignore; user can still click "前往 Release 页面"
+            }
+        }
+
+        private static void TryEnrichNotesViaApi(string tag, ReleaseUpdateInfo result)
+        {
+            try
+            {
+                string url = "https://api.github.com/repos/" + RepoSlug + "/releases/tags/" + Uri.EscapeDataString(tag);
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "WAGAMEShoutTool/" + ToolCompatibility.ToolVersion;
+                req.Accept = "application/vnd.github+json";
+                req.Timeout = 4500;
+                req.ReadWriteTimeout = 4500;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
+                {
+                    JavaScriptSerializer serializer = new JavaScriptSerializer { MaxJsonLength = 2 * 1024 * 1024 };
+                    Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                    if (root != null)
+                    {
+                        string name = GetString(root, "name");
+                        if (!string.IsNullOrWhiteSpace(name)) result.Title = name;
+                        string notes = TruncateNotes(GetString(root, "body"));
+                        if (!string.IsNullOrWhiteSpace(notes)) result.Notes = notes;
+                    }
+                }
+            }
+            catch
+            {
+                // Silently ignore API 403 rate limits when fetching optional notes
+            }
+        }
+
+        private static bool TryCheckViaRestApi(ReleaseUpdateInfo result, out string error)
+        {
+            error = null;
+            try
+            {
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(LatestReleaseApiUrl);
                 req.Method = "GET";
                 req.UserAgent = "WAGAMEShoutTool/" + ToolCompatibility.ToolVersion;
@@ -74,8 +255,8 @@ namespace WeGameShoutTool.Ui
                 Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(body);
                 if (root == null)
                 {
-                    result.Error = "返回数据为空。";
-                    return result;
+                    error = "返回数据为空。";
+                    return false;
                 }
 
                 string tag = GetString(root, "tag_name");
@@ -117,25 +298,29 @@ namespace WeGameShoutTool.Ui
 
                 result.HasUpdate = !string.IsNullOrWhiteSpace(result.LatestVersion)
                     && VersionAuthority.CompareVersionStrings(result.LatestVersion, result.CurrentVersion) > 0;
-                return result;
+                return true;
             }
             catch (WebException ex)
             {
                 HttpWebResponse errResp = ex.Response as HttpWebResponse;
                 if (errResp != null && errResp.StatusCode == HttpStatusCode.NotFound)
                 {
-                    result.Error = "仓库尚未发布任何 Release。";
+                    error = "仓库尚未发布任何 Release。";
+                }
+                else if (errResp != null && errResp.StatusCode == HttpStatusCode.Forbidden && errResp.Headers["X-RateLimit-Remaining"] == "0")
+                {
+                    error = "当前网络请求 GitHub 过于频繁（API 限流），请稍后再试或直接打开 Release 页面下载。";
                 }
                 else
                 {
-                    result.Error = "无法连接 GitHub（" + ex.Message + "）。";
+                    error = "无法连接 GitHub（" + ex.Message + "）。";
                 }
-                return result;
+                return false;
             }
             catch (Exception ex)
             {
-                result.Error = "检查更新失败：" + ex.Message;
-                return result;
+                error = "检查更新失败：" + ex.Message;
+                return false;
             }
         }
 
