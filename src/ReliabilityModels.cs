@@ -344,12 +344,11 @@ namespace WeGameShoutTool
                 {
                     try
                     {
-                        File.Replace(temporary, fullPath, null);
+                        File.Replace(temporary, fullPath, null, true);
                     }
                     catch
                     {
                         File.Copy(temporary, fullPath, true);
-                        File.Delete(temporary);
                     }
                 }
                 else
@@ -361,6 +360,10 @@ namespace WeGameShoutTool
             catch (Exception ex)
             {
                 return PhrasePersistenceResult.Failure(fullPath, ex);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
             }
         }
     }
@@ -652,7 +655,8 @@ namespace WeGameShoutTool
 
             TimeSpan lease = maxCrossSessionAge <= TimeSpan.Zero ? DefaultCrossSessionLease : maxCrossSessionAge;
             bool isLegacyUnbound = string.Equals(record.PageId, "legacy", StringComparison.OrdinalIgnoreCase)
-                || record.StartedUtcTicks <= 0;
+                || record.StartedUtcTicks <= 0
+                || record.StartedUtcTicks > DateTime.MaxValue.Ticks;
             bool isStaleByAge = false;
             if (!isLegacyUnbound)
             {
@@ -880,9 +884,25 @@ namespace WeGameShoutTool
                     return result;
                 }
                 File.Copy(targetPath, backupPath, false);
+                // Stamp backup timestamp to now so global retention pruning never deletes a freshly created backup of an old cache file
+                try { File.SetLastWriteTimeUtc(backupPath, DateTime.UtcNow); } catch { }
+                string tempWritePath = targetPath + "." + Guid.NewGuid().ToString("N") + ".wgsttmp";
                 try
                 {
-                    File.Copy(candidatePath, targetPath, true);
+                    using (FileStream src = new FileStream(candidatePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    using (FileStream dst = new FileStream(tempWritePath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        src.CopyTo(dst);
+                        dst.Flush(true);
+                    }
+                    try
+                    {
+                        File.Replace(tempWritePath, targetPath, null, true);
+                    }
+                    catch
+                    {
+                        File.Copy(tempWritePath, targetPath, true);
+                    }
                     bool verified = verify == null || verify(targetPath);
                     result.VerificationPassed = verified;
                     if (!verified)
@@ -913,6 +933,10 @@ namespace WeGameShoutTool
                         result.Outcome = CacheRecoveryOutcome.WriteFailedRestoreFailed;
                         return result;
                     }
+                }
+                finally
+                {
+                    try { if (File.Exists(tempWritePath)) File.Delete(tempWritePath); } catch { }
                 }
             }
             catch (Exception exception)

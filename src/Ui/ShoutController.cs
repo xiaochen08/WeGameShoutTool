@@ -144,6 +144,8 @@ namespace WeGameShoutTool.Ui
         public int SelectedThemeIndex { get; private set; }
         public int SelectedPackIndex { get; private set; }
         private readonly List<UserSavedTemplate> savedUserTemplates = new List<UserSavedTemplate>();
+        private string lastUserTemplateKind = string.Empty;
+        private string lastUserTemplateUserId;
         private ShoutPresetStore presetStore;
         private bool suppressPresetSync;
         private readonly JavaScriptSerializer userTplJson = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
@@ -856,6 +858,7 @@ namespace WeGameShoutTool.Ui
 
         public void SaveCurrentAsUserTemplate(string name)
         {
+            if (BlockIfPatchBusy("保存为我的模板")) return;
             string trimmed = (name ?? string.Empty).Trim();
             if (trimmed.Length == 0)
             {
@@ -934,11 +937,16 @@ namespace WeGameShoutTool.Ui
             if (idx < 0) return;
             string removedName = savedUserTemplates[idx].name;
             savedUserTemplates.RemoveAt(idx);
-            if (string.Equals(SelectedTemplateLabel, "我的模板 · " + removedName, StringComparison.Ordinal))
+            bool removedSelected = string.Equals(SelectedTemplateLabel, "我的模板 · " + removedName, StringComparison.Ordinal);
+            if (removedSelected)
             {
                 SelectedTemplateLabel = string.Empty;
+                PersistUserTemplateState(string.Empty, null);
             }
-            PersistUserTemplateState(string.Empty, null);
+            else
+            {
+                PersistUserTemplateState(lastUserTemplateKind, lastUserTemplateUserId);
+            }
             AppendLog("操作", "已删除自定义模板「" + removedName + "」。");
             RaiseTemplateChanged();
             RaiseToast("已删除「" + removedName + "」", SemanticTone.Neutral, 2000);
@@ -993,6 +1001,8 @@ namespace WeGameShoutTool.Ui
 
         private void PersistUserTemplateState(string kind, string userId)
         {
+            lastUserTemplateKind = kind ?? string.Empty;
+            lastUserTemplateUserId = userId;
             try
             {
                 Directory.CreateDirectory(toolDirectory);
@@ -1382,6 +1392,19 @@ namespace WeGameShoutTool.Ui
                 return;
             }
 
+            // Idempotent short-circuit: skip version bump & receipt reset if confirmed content is already identical
+            if (HasConfirmedContent && protectedState.Confirmed != null)
+            {
+                string currentHash = PhrasePlanSnapshot.ComputeHash(phrases);
+                if (string.Equals(protectedState.Confirmed.ContentHash, currentHash, StringComparison.Ordinal))
+                {
+                    UpdateSafetyAndDiff();
+                    MarkActivePresetSynced(true);
+                    RaiseToast("当前内容已保存（V" + protectedState.Confirmed.ContentVersion + "），无需重复同步", SemanticTone.Success, 2200);
+                    return;
+                }
+            }
+
             PushUndoSnapshot();
             PhrasePlanSnapshot confirmed = protectedState.PrepareConfirmation();
             PhrasePersistenceResult protectedSaved = PhrasePlanStore.TrySaveConfirmed(protectedPlanFile, confirmed);
@@ -1402,9 +1425,9 @@ namespace WeGameShoutTool.Ui
                 lastObservedInGameGateWarning = null;
             }
             UpdateProtectedPlanStatus(confirmed, false);
+            UpdateSafetyAndDiff();
             MarkActivePresetSynced(true);
             AppendLog("调用", "SaveAndConfirmPlan 已落盘受保护方案 V" + confirmed.ContentVersion + "（摘要 " + ShoutViewModel.ShortHash(confirmed.ContentHash) + "），等待 WeGame 拉取与回执。");
-            UpdateSafetyAndDiff();
 
             if (IsPatchReady)
             {
@@ -2477,7 +2500,16 @@ namespace WeGameShoutTool.Ui
             }
             catch (Exception ex)
             {
-                AppendLog("警告", "预设方案文件读取失败，已重新初始化：" + ex.Message);
+                AppendLog("警告", "预设方案文件读取失败，已备份原文件并重新初始化：" + ex.Message);
+                try
+                {
+                    if (File.Exists(presetsFile))
+                    {
+                        string bak = presetsFile + "." + DateTime.Now.ToString("yyyyMMddHHmmss") + ".bak";
+                        File.Copy(presetsFile, bak, true);
+                    }
+                }
+                catch { }
             }
 
             ShoutPresetStore fresh = new ShoutPresetStore
@@ -2635,18 +2667,33 @@ namespace WeGameShoutTool.Ui
         private void PersistPresetStore()
         {
             if (presetStore == null) return;
+            string tmp = presetsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 Directory.CreateDirectory(toolDirectory);
                 string json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 }.Serialize(presetStore);
-                string tmp = presetsFile + ".tmp";
                 File.WriteAllText(tmp, json, new UTF8Encoding(false));
-                if (File.Exists(presetsFile)) File.Replace(tmp, presetsFile, null);
-                else File.Move(tmp, presetsFile);
+                using (FileStream fs = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    fs.Flush(true);
+                }
+                if (File.Exists(presetsFile))
+                {
+                    try { File.Replace(tmp, presetsFile, null, true); }
+                    catch { File.Copy(tmp, presetsFile, true); }
+                }
+                else
+                {
+                    File.Move(tmp, presetsFile);
+                }
             }
             catch (Exception ex)
             {
                 AppendLog("警告", "保存预设方案失败：" + ex.Message);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
         }
 
@@ -2732,8 +2779,18 @@ namespace WeGameShoutTool.Ui
             autoSaveTimer.Stop();
             int prevIndex = presetStore.activeIndex;
             ShoutPresetSlot prevSlot = presetStore.presets[prevIndex];
-            prevSlot.phrases = ClonePhrases(CurrentPhrases);
+            string[] prevPhrases = ClonePhrases(CurrentPhrases);
+            prevSlot.phrases = prevPhrases;
             prevSlot.sourceLabel = SelectedTemplateLabel ?? string.Empty;
+            prevSlot.lastSynced = HasConfirmedContent && protectedState.Confirmed != null
+                && string.Equals(protectedState.Confirmed.ContentHash, PhrasePlanSnapshot.ComputeHash(prevPhrases), StringComparison.Ordinal);
+
+            // Isolate Undo/Redo history per preset so Ctrl+Z never overwrites the newly selected preset
+            if (targetIndex != prevIndex)
+            {
+                undoStack.Clear();
+                redoStack.Clear();
+            }
 
             presetStore.activeIndex = targetIndex;
             ShoutPresetSlot nextSlot = presetStore.presets[targetIndex];
@@ -2748,9 +2805,6 @@ namespace WeGameShoutTool.Ui
                 lastRecordedSnapshot = ClonePhrases(CurrentPhrases);
                 SelectedTemplateLabel = nextSlot.sourceLabel ?? string.Empty;
                 PersistDraft(ClonePhrases(CurrentPhrases), "已切换预设「" + nextSlot.name + "」。");
-                PersistUserTemplateState(string.Empty, null);
-                RaisePhrasesChanged();
-                RaiseTemplateChanged();
             }
             finally
             {
@@ -2767,10 +2821,29 @@ namespace WeGameShoutTool.Ui
             {
                 nextSlot.lastSynced = false;
                 PersistPresetStore();
+                RaisePhrasesChanged();
+                RaiseTemplateChanged();
+                UpdateSafetyAndDiff();
                 if (PresetsChanged != null) PresetsChanged();
                 string reason = weGameValidation ?? ("第 " + finding.LineNumber + " 条未通过本地安全检查");
                 AppendLog("提示", "已切换预设「" + nextSlot.name + "」，但暂未同步到 WeGame：" + reason);
                 RaiseToast("已切到「" + nextSlot.name + "」· " + reason, SemanticTone.Warning, 3200);
+                RaiseStateUpdated();
+                return;
+            }
+
+            // Short-circuit if confirmed plan already matches this exact preset content (prevents version bump & receipt reset)
+            string nextHash = PhrasePlanSnapshot.ComputeHash(trimmed);
+            if (HasConfirmedContent && protectedState.Confirmed != null
+                && string.Equals(protectedState.Confirmed.ContentHash, nextHash, StringComparison.Ordinal))
+            {
+                nextSlot.lastSynced = true;
+                PersistPresetStore();
+                UpdateSafetyAndDiff();
+                RaisePhrasesChanged();
+                RaiseTemplateChanged();
+                if (PresetsChanged != null) PresetsChanged();
+                RaiseToast("当前已在使用「" + nextSlot.name + "」（V" + protectedState.Confirmed.ContentVersion + " 已同步）", SemanticTone.Success, 2000);
                 RaiseStateUpdated();
                 return;
             }
@@ -2781,6 +2854,9 @@ namespace WeGameShoutTool.Ui
             {
                 nextSlot.lastSynced = false;
                 PersistPresetStore();
+                UpdateSafetyAndDiff();
+                RaisePhrasesChanged();
+                RaiseTemplateChanged();
                 if (PresetsChanged != null) PresetsChanged();
                 AppendLog("失败", "预设切换写入受保护方案失败：" + (protectedSaved.Error ?? "未知错误"));
                 RaiseToast("已切到「" + nextSlot.name + "」，但同步写入失败", SemanticTone.Warning, 3000);
@@ -2801,6 +2877,8 @@ namespace WeGameShoutTool.Ui
             PersistPresetStore();
             UpdateProtectedPlanStatus(confirmed, false);
             UpdateSafetyAndDiff();
+            RaisePhrasesChanged();
+            RaiseTemplateChanged();
             if (PresetsChanged != null) PresetsChanged();
             AppendLog("调用", "一键切换预设「" + nextSlot.name + "」并自动同步受保护方案 V" + confirmed.ContentVersion + "（摘要 " + ShoutViewModel.ShortHash(confirmed.ContentHash) + "）。");
 

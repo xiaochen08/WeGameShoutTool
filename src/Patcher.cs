@@ -718,9 +718,10 @@ namespace WeGameShoutTool
                     report("缓存已包含最新工具同步补丁，无需重复写入：" + target.Path);
                     continue;
                 }
-                if (!File.Exists(sevenZip))
+                string sevenZipDll = Path.Combine(Path.GetDirectoryName(sevenZip) ?? string.Empty, "7z.dll");
+                if (!File.Exists(sevenZip) || !File.Exists(sevenZipDll))
                 {
-                    throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe。", sevenZip);
+                    throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe 或 7z.dll。", sevenZip);
                 }
 
                 WeGameProcessController.WaitForFileWritable(target.Path, 2000);
@@ -832,14 +833,14 @@ namespace WeGameShoutTool
             List<CacheCandidate> result = new List<CacheCandidate>();
             List<string> filePaths = new List<string>();
             List<string> fileDirs = new List<string>();
-            foreach (string qbcore in Directory.GetDirectories(root, "qbcore*", SearchOption.TopDirectoryOnly))
+            foreach (string qbcore in SafeGetDirectories(root, "qbcore*"))
             {
                 string cacheRoot = Path.Combine(qbcore, "cache");
                 if (!Directory.Exists(cacheRoot))
                 {
                     continue;
                 }
-                foreach (string browserCache in Directory.GetDirectories(cacheRoot, "qbcore_cache_browser.exe_*", SearchOption.TopDirectoryOnly))
+                foreach (string browserCache in SafeGetDirectories(cacheRoot, "qbcore_cache_browser.exe_*"))
                 {
                     scan.BrowserCacheDirectoryCount++;
                     string data = Path.Combine(browserCache, "Cache", "Cache_Data");
@@ -848,7 +849,7 @@ namespace WeGameShoutTool
                         continue;
                     }
                     scan.CacheDataDirectoryCount++;
-                    foreach (string file in Directory.GetFiles(data, "f_*", SearchOption.TopDirectoryOnly))
+                    foreach (string file in SafeGetFiles(data, "f_*"))
                     {
                         if (!Regex.IsMatch(Path.GetFileName(file), "^f_[0-9a-fA-F]+$"))
                         {
@@ -936,6 +937,11 @@ namespace WeGameShoutTool
                         }
                         catch (InvalidDataException)
                         {
+                            return;
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            lock (aggLock) { scan.LockedFileCount++; }
                             return;
                         }
                         catch (IOException)
@@ -1330,6 +1336,28 @@ namespace WeGameShoutTool
             }
         }
 
+        private static string[] SafeGetDirectories(string path, string searchPattern)
+        {
+            try
+            {
+                return Directory.GetDirectories(path, searchPattern, SearchOption.TopDirectoryOnly);
+            }
+            catch (UnauthorizedAccessException) { return new string[0]; }
+            catch (DirectoryNotFoundException) { return new string[0]; }
+            catch (IOException) { return new string[0]; }
+        }
+
+        private static string[] SafeGetFiles(string path, string searchPattern)
+        {
+            try
+            {
+                return Directory.GetFiles(path, searchPattern, SearchOption.TopDirectoryOnly);
+            }
+            catch (UnauthorizedAccessException) { return new string[0]; }
+            catch (DirectoryNotFoundException) { return new string[0]; }
+            catch (IOException) { return new string[0]; }
+        }
+
         private static void RunSevenZip(string sevenZip, string workingDirectory, string outputName)
         {
             ProcessStartInfo start = new ProcessStartInfo();
@@ -1340,14 +1368,30 @@ namespace WeGameShoutTool
             start.CreateNoWindow = true;
             start.RedirectStandardOutput = true;
             start.RedirectStandardError = true;
-            using (Process process = Process.Start(start))
+            StringBuilder stdout = new StringBuilder();
+            StringBuilder stderr = new StringBuilder();
+            using (Process process = new Process { StartInfo = start })
             {
-                string output = process.StandardOutput.ReadToEnd();
-                string error = process.StandardError.ReadToEnd();
+                process.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) lock (stdout) { if (stdout.Length < 8192) stdout.AppendLine(e.Data); }
+                };
+                process.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) lock (stderr) { if (stderr.Length < 8192) stderr.AppendLine(e.Data); }
+                };
+                process.Start();
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                if (!process.WaitForExit(30000))
+                {
+                    try { process.Kill(); } catch { }
+                    throw new TimeoutException("7-Zip 压缩超时（超过 30 秒），已终止进程。");
+                }
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                 {
-                    throw new InvalidOperationException("7-Zip 压缩失败：" + output + error);
+                    throw new InvalidOperationException("7-Zip 压缩失败：" + stdout.ToString() + stderr.ToString());
                 }
             }
         }

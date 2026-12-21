@@ -334,7 +334,12 @@ namespace WeGameShoutTool.Ui
                 }
 
                 EnsureTls12();
-                string dir = Path.Combine(Path.GetTempPath(), "WAGAME-Update");
+                // Store downloaded updates in a persistent LocalAppData folder (NOT %TEMP%),
+                // so registry authority & desktop shortcuts never turn into dead links after disk cleanup.
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WAGAME",
+                    "app");
                 Directory.CreateDirectory(dir);
                 string fileName = string.IsNullOrWhiteSpace(info.AssetName)
                     ? ("WAGAME喊话自定义工具-v" + info.LatestVersion + ".exe")
@@ -344,7 +349,7 @@ namespace WeGameShoutTool.Ui
                     fileName = fileName.Replace(bad, '_');
                 }
                 string targetPath = Path.Combine(dir, fileName);
-                string tmpPath = targetPath + ".download";
+                string tmpPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".download";
 
                 if (onProgress != null) onProgress(5, "正在连接 GitHub 下载新版本…");
 
@@ -355,44 +360,65 @@ namespace WeGameShoutTool.Ui
                 req.Timeout = 30000;
                 req.ReadWriteTimeout = 30000;
 
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                using (Stream input = resp.GetResponseStream())
-                using (FileStream output = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                try
                 {
-                    long total = resp.ContentLength > 0 ? resp.ContentLength : info.AssetSize;
-                    byte[] buffer = new byte[64 * 1024];
-                    long received = 0;
-                    int lastPercent = -1;
-                    int read;
-                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream input = resp.GetResponseStream())
+                    using (FileStream output = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
-                        output.Write(buffer, 0, read);
-                        received += read;
-                        if (total > 0 && onProgress != null)
+                        long total = resp.ContentLength > 0 ? resp.ContentLength : info.AssetSize;
+                        byte[] buffer = new byte[64 * 1024];
+                        long received = 0;
+                        int lastPercent = -1;
+                        int read;
+                        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                         {
-                            int pct = (int)Math.Min(98, Math.Max(5, (received * 100L) / total));
-                            if (pct != lastPercent)
+                            output.Write(buffer, 0, read);
+                            received += read;
+                            if (total > 0 && onProgress != null)
                             {
-                                lastPercent = pct;
-                                onProgress(pct, "正在下载新版本 " + pct + "%…");
+                                int pct = (int)Math.Min(98, Math.Max(5, (received * 100L) / total));
+                                if (pct != lastPercent)
+                                {
+                                    lastPercent = pct;
+                                    onProgress(pct, "正在下载新版本 " + pct + "%…");
+                                }
                             }
                         }
+                        output.Flush(true);
                     }
-                }
 
-                // Basic PE header verification ("MZ")
-                byte[] header = new byte[2];
-                using (FileStream check = File.OpenRead(tmpPath))
-                {
-                    if (check.Length < 102400 || check.Read(header, 0, 2) < 2 || header[0] != 0x4D || header[1] != 0x5A)
+                    // Basic PE header verification ("MZ")
+                    byte[] header = new byte[2];
+                    using (FileStream check = File.OpenRead(tmpPath))
                     {
-                        try { File.Delete(tmpPath); } catch { }
-                        throw new InvalidDataException("下载文件校验失败，可能网络中断或被拦截。");
+                        if (check.Length < 102400 || check.Read(header, 0, 2) < 2 || header[0] != 0x4D || header[1] != 0x5A)
+                        {
+                            throw new InvalidDataException("下载文件校验失败，可能网络中断或被拦截。");
+                        }
+                    }
+
+                    if (File.Exists(targetPath))
+                    {
+                        try
+                        {
+                            File.Replace(tmpPath, targetPath, null, true);
+                        }
+                        catch
+                        {
+                            File.Delete(targetPath);
+                            File.Move(tmpPath, targetPath);
+                        }
+                    }
+                    else
+                    {
+                        File.Move(tmpPath, targetPath);
                     }
                 }
-
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                File.Move(tmpPath, targetPath);
+                finally
+                {
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                }
 
                 if (onProgress != null) onProgress(100, "下载完成，正在启动新版本并自动接管…");
 

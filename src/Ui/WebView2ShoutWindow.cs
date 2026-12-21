@@ -113,9 +113,14 @@ namespace WeGameShoutTool.Ui
         private readonly Dictionary<string, Action<bool>> pendingConfirms = new Dictionary<string, Action<bool>>();
 
         private AppleThemeMode currentTheme;
+        private const double MinZoomFactor = 0.75;
+        private const double MaxZoomFactor = 1.5;
+
         private bool webReady;
         private bool allowClose;
         private bool initialized;
+        private bool isCheckingUpdate;
+        private bool isDownloadingUpdate;
         private int confirmCounter;
         private ReleaseUpdateInfo latestReleaseInfo;
         private TrayIconManager trayIcon;
@@ -203,12 +208,7 @@ namespace WeGameShoutTool.Ui
 
             try
             {
-                bool createdNew;
-                showMainEvent = new System.Threading.EventWaitHandle(
-                    false,
-                    System.Threading.EventResetMode.AutoReset,
-                    DesktopIntegration.ShowMainEventName,
-                    out createdNew);
+                showMainEvent = DesktopIntegration.CreateShowMainEvent();
                 wakeStopEvent = new System.Threading.ManualResetEvent(false);
                 wakeThread = new System.Threading.Thread(WakeListenLoop)
                 {
@@ -269,6 +269,7 @@ namespace WeGameShoutTool.Ui
 
         private void RestoreFromTray()
         {
+            if (allowClose) return;
             ShowInTaskbar = true;
             if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -305,64 +306,91 @@ namespace WeGameShoutTool.Ui
 
         private async void HandleCheckUpdateAsync(bool userInitiated)
         {
-            if (userInitiated)
-            {
-                PostMessage(new { type = "toast", message = "正在检查 GitHub 最新版本…", tone = "neutral", duration = 2000 });
-            }
-            ReleaseUpdateInfo info = await ReleaseUpdater.CheckAsync();
-            latestReleaseInfo = info;
-            if (!string.IsNullOrEmpty(info.Error))
+            if (allowClose || isCheckingUpdate) return;
+            isCheckingUpdate = true;
+            try
             {
                 if (userInitiated)
                 {
-                    PostMessage(new { type = "toast", message = info.Error, tone = "warning", duration = 3200 });
+                    PostMessage(new { type = "toast", message = "正在检查 GitHub 最新版本…", tone = "neutral", duration = 2000 });
                 }
-                return;
-            }
-            if (info.HasUpdate)
-            {
-                try { controller.AppendLog("更新", "检测到 GitHub 新版本 V" + info.LatestVersion + "（当前 V" + info.CurrentVersion + "）。"); } catch { }
-                PostMessage(new
+                ReleaseUpdateInfo info = await ReleaseUpdater.CheckAsync();
+                if (allowClose) return;
+                latestReleaseInfo = info;
+                if (!string.IsNullOrEmpty(info.Error))
                 {
-                    type = "updateAvailable",
-                    currentVersion = info.CurrentVersion,
-                    latestVersion = info.LatestVersion,
-                    title = info.Title ?? ("WAGAME 喊话自定义工具 V" + info.LatestVersion),
-                    notes = info.Notes ?? string.Empty,
-                    htmlUrl = info.HtmlUrl ?? ReleaseUpdater.ReleasesPageUrl,
-                    hasAsset = !string.IsNullOrWhiteSpace(info.DownloadUrl),
-                    assetName = info.AssetName ?? string.Empty
-                });
+                    if (userInitiated)
+                    {
+                        PostMessage(new { type = "toast", message = info.Error, tone = "warning", duration = 3200 });
+                    }
+                    return;
+                }
+                if (info.HasUpdate)
+                {
+                    try { controller.AppendLog("更新", "检测到 GitHub 新版本 V" + info.LatestVersion + "（当前 V" + info.CurrentVersion + "）。"); } catch { }
+                    PostMessage(new
+                    {
+                        type = "updateAvailable",
+                        currentVersion = info.CurrentVersion,
+                        latestVersion = info.LatestVersion,
+                        title = info.Title ?? ("WAGAME 喊话自定义工具 V" + info.LatestVersion),
+                        notes = info.Notes ?? string.Empty,
+                        htmlUrl = info.HtmlUrl ?? ReleaseUpdater.ReleasesPageUrl,
+                        hasAsset = !string.IsNullOrWhiteSpace(info.DownloadUrl),
+                        assetName = info.AssetName ?? string.Empty
+                    });
+                }
+                else if (userInitiated)
+                {
+                    PostMessage(new { type = "toast", message = "当前已是最新版本 V" + info.CurrentVersion, tone = "success", duration = 2600 });
+                }
             }
-            else if (userInitiated)
+            finally
             {
-                PostMessage(new { type = "toast", message = "当前已是最新版本 V" + info.CurrentVersion, tone = "success", duration = 2600 });
+                isCheckingUpdate = false;
             }
         }
 
         private async void HandleDownloadUpdateAsync()
         {
+            if (allowClose || isDownloadingUpdate) return;
             ReleaseUpdateInfo info = latestReleaseInfo;
             if (info == null || !info.HasUpdate || string.IsNullOrWhiteSpace(info.DownloadUrl))
             {
                 OpenReleasePage();
                 return;
             }
+            isDownloadingUpdate = true;
             try
             {
                 await ReleaseUpdater.DownloadAndLaunchAsync(info, delegate(int pct, string text)
                 {
-                    Dispatcher.BeginInvoke(new Action(delegate
+                    if (allowClose) return;
+                    try
                     {
-                        PostMessage(new { type = "updateProgress", percent = pct, text = text, done = pct >= 100 });
-                    }));
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (!allowClose) PostMessage(new { type = "updateProgress", percent = pct, text = text, done = pct >= 100 });
+                        }));
+                    }
+                    catch { }
                 });
-                PostMessage(new { type = "toast", message = "新版本已启动，即将自动接管当前窗口…", tone = "success", duration = 3000 });
+                if (!allowClose)
+                {
+                    PostMessage(new { type = "toast", message = "新版本已启动，即将自动接管当前窗口…", tone = "success", duration = 3000 });
+                }
             }
             catch (Exception ex)
             {
-                try { controller.AppendLog("失败", "下载更新失败：" + ex.Message); } catch { }
-                PostMessage(new { type = "updateProgress", percent = 0, text = "下载失败：" + ex.Message, error = true });
+                if (!allowClose)
+                {
+                    try { controller.AppendLog("失败", "下载更新失败：" + ex.Message); } catch { }
+                    PostMessage(new { type = "updateProgress", percent = 0, text = "下载失败：" + ex.Message, error = true });
+                }
+            }
+            finally
+            {
+                isDownloadingUpdate = false;
             }
         }
 
@@ -530,7 +558,22 @@ namespace WeGameShoutTool.Ui
                     "WebView2Profile");
                 Directory.CreateDirectory(userDataDir);
 
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(explicitBrowserFolder, userDataDir);
+                CoreWebView2Environment env;
+                if (!string.IsNullOrEmpty(explicitBrowserFolder) && Directory.Exists(explicitBrowserFolder))
+                {
+                    try
+                    {
+                        env = await CoreWebView2Environment.CreateAsync(explicitBrowserFolder, userDataDir);
+                    }
+                    catch
+                    {
+                        env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                    }
+                }
+                else
+                {
+                    env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                }
                 await webView.EnsureCoreWebView2Async(env);
 
                 CoreWebView2 core = webView.CoreWebView2;
@@ -541,7 +584,7 @@ namespace WeGameShoutTool.Ui
                 core.Settings.AreDefaultScriptDialogsEnabled = false;
                 core.Settings.IsBuiltInErrorPageEnabled = false;
 
-                if (savedZoomFactor >= 0.7 && savedZoomFactor <= 1.6)
+                if (savedZoomFactor >= MinZoomFactor && savedZoomFactor <= MaxZoomFactor)
                 {
                     webView.ZoomFactor = savedZoomFactor;
                 }
@@ -628,6 +671,8 @@ namespace WeGameShoutTool.Ui
 
         private void OnWindowClosed(object sender, EventArgs e)
         {
+            allowClose = true;
+            pendingConfirms.Clear();
             DisposeTrayAndWake();
             try { controller.Dispose(); } catch { }
             try { webView.Dispose(); } catch { }
@@ -782,11 +827,13 @@ namespace WeGameShoutTool.Ui
                     break;
 
                 case "switchPreset":
-                    controller.SwitchPreset(GetInt(msg, "index"));
+                    int presetIdx;
+                    if (TryGetInt(msg, "index", out presetIdx)) controller.SwitchPreset(presetIdx);
                     break;
 
                 case "renamePreset":
-                    controller.RenamePreset(GetInt(msg, "index"), GetString(msg, "name"));
+                    int renameIdx;
+                    if (TryGetInt(msg, "index", out renameIdx)) controller.RenamePreset(renameIdx, GetString(msg, "name"));
                     break;
 
                 case "importTemplate":
@@ -1485,6 +1532,17 @@ namespace WeGameShoutTool.Ui
             object val;
             if (map.TryGetValue(key, out val) && val != null) return Convert.ToString(val);
             return string.Empty;
+        }
+
+        private static bool TryGetInt(Dictionary<string, object> map, string key, out int value)
+        {
+            value = 0;
+            object val;
+            if (map != null && map.TryGetValue(key, out val) && val != null)
+            {
+                return int.TryParse(Convert.ToString(val), out value);
+            }
+            return false;
         }
 
         private static int GetInt(Dictionary<string, object> map, string key)

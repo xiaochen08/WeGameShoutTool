@@ -186,7 +186,14 @@ namespace WeGameShoutTool.Ui
                             bool d, s; string err;
                             bool ok = DesktopIntegration.EnsureShortcuts(true, out d, out s, out err);
                             string m = ok ? "已创建/更新桌面与开始菜单快捷方式。\n右键任务栏图标可选择「固定到任务栏」。" : ("快捷方式创建失败：" + (err ?? "未知错误"));
-                            sheetOverlay.ShowInfo(ok ? "快捷方式已就绪" : "快捷方式创建失败", m, ok ? SemanticTone.Success : SemanticTone.Warning);
+                            if (IsVisible)
+                            {
+                                sheetOverlay.ShowInfo(ok ? "快捷方式已就绪" : "快捷方式创建失败", m, ok ? SemanticTone.Success : SemanticTone.Warning);
+                            }
+                            else if (trayIcon != null)
+                            {
+                                trayIcon.ShowBalloon(ok ? "快捷方式已就绪" : "快捷方式创建失败", m.Replace("\n", " "), ok ? System.Windows.Forms.ToolTipIcon.Info : System.Windows.Forms.ToolTipIcon.Warning, 3000);
+                            }
                         }));
                     },
                     delegate
@@ -197,7 +204,7 @@ namespace WeGameShoutTool.Ui
                             if (!controller.CanCloseNow(out blockTitle, out blockMessage))
                             {
                                 RestoreFromTray();
-                                sheetOverlay.ShowInfo(blockTitle, blockMessage, SemanticTone.Warning);
+                                sheetOverlay.ShowInfo(blockTitle ?? "暂时无法退出", blockMessage ?? string.Empty, SemanticTone.Warning);
                                 return;
                             }
                             allowCloseBypass = true;
@@ -1710,6 +1717,13 @@ namespace WeGameShoutTool.Ui
             if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
+            try
+            {
+                bool wasTop = Topmost;
+                Topmost = true;
+                Topmost = wasTop;
+            }
+            catch { }
             Focus();
         }
 

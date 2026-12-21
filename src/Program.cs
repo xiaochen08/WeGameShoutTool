@@ -135,6 +135,8 @@ namespace WeGameShoutTool
         private readonly object stateLock = new object();
         private readonly object startStopLock = new object();
         private readonly object syncFenceLock = new object();
+        private const int MaxConcurrentClients = 32;
+        private readonly SemaphoreSlim connectionLimiter = new SemaphoreSlim(MaxConcurrentClients, MaxConcurrentClients);
         private readonly string syncFencePath;
 
         private TcpListener listener;
@@ -535,6 +537,11 @@ namespace WeGameShoutTool
                         return;
                     }
                     TcpClient client = current.AcceptTcpClient();
+                    if (!connectionLimiter.Wait(0))
+                    {
+                        try { client.Dispose(); } catch { }
+                        continue;
+                    }
                     TcpClient accepted = client;
                     ThreadPool.QueueUserWorkItem(delegate { SafeHandleClient(accepted); });
                 }
@@ -574,6 +581,34 @@ namespace WeGameShoutTool
                 {
                 }
             }
+            finally
+            {
+                try { connectionLimiter.Release(); } catch { }
+            }
+        }
+
+        private static string ReadBoundedAsciiLine(NetworkStream stream, int maxBytes, out bool tooLong)
+        {
+            tooLong = false;
+            List<byte> buf = new List<byte>(128);
+            int b;
+            while ((b = stream.ReadByte()) != -1)
+            {
+                if (b == '\n')
+                {
+                    if (buf.Count > 0 && buf[buf.Count - 1] == '\r') buf.RemoveAt(buf.Count - 1);
+                    return Encoding.ASCII.GetString(buf.ToArray());
+                }
+                if (buf.Count >= maxBytes)
+                {
+                    tooLong = true;
+                    return null;
+                }
+                buf.Add((byte)b);
+            }
+            if (buf.Count == 0) return null;
+            if (buf.Count > 0 && buf[buf.Count - 1] == '\r') buf.RemoveAt(buf.Count - 1);
+            return Encoding.ASCII.GetString(buf.ToArray());
         }
 
         private void HandleClient(TcpClient client)
@@ -583,12 +618,12 @@ namespace WeGameShoutTool
                 client.ReceiveTimeout = 2500;
                 client.SendTimeout = 2500;
                 using (NetworkStream stream = client.GetStream())
-                using (StreamReader reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true))
                 {
-                    string requestLine = reader.ReadLine();
-                    if (string.IsNullOrWhiteSpace(requestLine) || requestLine.Length > MaxRequestLineLength)
+                    bool lineTooLong;
+                    string requestLine = ReadBoundedAsciiLine(stream, MaxRequestLineLength, out lineTooLong);
+                    if (lineTooLong || string.IsNullOrWhiteSpace(requestLine))
                     {
-                        WriteResponse(stream, "400 Bad Request", "invalid request", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                        WriteResponse(stream, lineTooLong ? "414 URI Too Long" : "400 Bad Request", "invalid request", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
                         return;
                     }
 
@@ -598,8 +633,13 @@ namespace WeGameShoutTool
                     string originHeader = null;
                     string requestedHeaders = null;
                     string line;
-                    while ((line = reader.ReadLine()) != null && line.Length > 0)
+                    while ((line = ReadBoundedAsciiLine(stream, MaxHeaderBytes, out lineTooLong)) != null && line.Length > 0)
                     {
+                        if (lineTooLong)
+                        {
+                            WriteResponse(stream, "431 Request Header Fields Too Large", "headers too large", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                            return;
+                        }
                         headerLines++;
                         headerBytes += line.Length;
                         if (headerLines > MaxHeaderLines || headerBytes > MaxHeaderBytes)
@@ -625,6 +665,11 @@ namespace WeGameShoutTool
                                 requestedHeaders = headerValue;
                             }
                         }
+                    }
+                    if (lineTooLong)
+                    {
+                        WriteResponse(stream, "431 Request Header Fields Too Large", "headers too large", "text/plain; charset=utf-8", DefaultAllowedOrigin, DefaultAllowedHeaders);
+                        return;
                     }
 
                     if (!IsAllowedLoopbackHost(hostHeader))
@@ -778,26 +823,20 @@ namespace WeGameShoutTool
         private void HandleSyncResult(NetworkStream stream, NameValueCollection query, string allowedOrigin, string allowedHeaders)
         {
             int code;
-            if (query == null || !int.TryParse(query["code"], out code))
+            if (query == null || !int.TryParse(query["code"], NumberStyles.Integer, CultureInfo.InvariantCulture, out code))
             {
                 WriteResponse(stream, "400 Bad Request", "invalid sync result", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                 return;
             }
-            DateTime now = DateTime.UtcNow;
-            Interlocked.Exchange(ref lastSyncResultCode, code);
-            Interlocked.Exchange(ref lastSyncResultUtcTicks, now.Ticks);
+            DateTime now = utcNow();
             string stage = NormalizeSyncStage(query["stage"]);
             bool timeoutNotice = string.Equals(query["timeout"], "1", StringComparison.Ordinal);
             bool lateTerminal = string.Equals(query["late"], "1", StringComparison.Ordinal);
-            lock (stateLock)
-            {
-                lastSyncResultStage = stage;
-            }
             string operationId = query["operation"];
             string sessionId = query["session"];
             string pageId = query["page"];
             long contentVersion;
-            bool hasVersion = long.TryParse(query["version"], out contentVersion);
+            bool hasVersion = long.TryParse(query["version"], NumberStyles.Integer, CultureInfo.InvariantCulture, out contentVersion);
             string contentHash = query["hash"] ?? string.Empty;
             if (TryHandlePreviousProcessReceipt(stream, operationId, sessionId, pageId, hasVersion, contentVersion,
                 contentHash, code, stage, timeoutNotice, allowedOrigin, allowedHeaders))
@@ -807,6 +846,14 @@ namespace WeGameShoutTool
             SyncOperation active = syncCoordinator.Active;
             if (string.IsNullOrWhiteSpace(operationId) || string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(pageId) || !hasVersion || active == null)
             {
+                // Preserve legacy unbound diagnostic code recording when no operationId was supplied,
+                // while rejecting bound/stale receipts from mutating lastSyncResultCode.
+                if (string.IsNullOrWhiteSpace(operationId) && !timeoutNotice)
+                {
+                    Interlocked.Exchange(ref lastSyncResultCode, code);
+                    Interlocked.Exchange(ref lastSyncResultUtcTicks, now.Ticks);
+                    lock (stateLock) { lastSyncResultStage = stage; }
+                }
                 LogDiagnostic("[拦截] 收到未关联的回执：op=" + ShortId(operationId) + " | page=" + (pageId ?? "空") + " | 阶段=" + stage + " | 码=" + code + "（active=" + (active == null ? "无" : ShortId(active.OperationId)) + "），未计入核对。");
                 WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                 return;
@@ -822,6 +869,14 @@ namespace WeGameShoutTool
                 LogDiagnostic("[拦截] 收到过期/不匹配回执（" + mismatchReason + "）：op=" + ShortId(operationId) + " | 阶段=" + stage + " | 码=" + code + "，未改变当前操作。");
                 WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                 return;
+            }
+
+            // Record diagnostic result only AFTER receipt passes validation (prevents forged/stale pollution)
+            Interlocked.Exchange(ref lastSyncResultCode, code);
+            Interlocked.Exchange(ref lastSyncResultUtcTicks, now.Ticks);
+            lock (stateLock)
+            {
+                lastSyncResultStage = stage;
             }
 
             UpdateLocalSwitchDiagnostics(query);
@@ -844,9 +899,13 @@ namespace WeGameShoutTool
             {
                 syncCoordinator.MarkTimedOut(active, stage);
             }
-            syncCoordinator.Complete(active, code, code != -1 && code != -4, stage);
-            bool accepted = syncCoordinator.AcceptReceipt(new SyncReceipt(operationId, sessionId, pageId, contentVersion, contentHash, code));
-            ClearPersistedSyncFence();
+            bool accepted;
+            lock (syncFenceLock)
+            {
+                syncCoordinator.Complete(active, code, code != -1 && code != -4, stage);
+                accepted = syncCoordinator.AcceptReceipt(new SyncReceipt(operationId, sessionId, pageId, contentVersion, contentHash, code));
+                ClearPersistedSyncFence();
+            }
             if (accepted)
             {
                 Interlocked.Exchange(ref lastVerifiedSyncResultCode, code);
@@ -1054,7 +1113,7 @@ namespace WeGameShoutTool
                 }
                 if (previousProcessFence != null)
                 {
-                    if (previousProcessFence.StartedUtcTicks > 0)
+                    if (previousProcessFence.StartedUtcTicks > 0 && previousProcessFence.StartedUtcTicks <= DateTime.MaxValue.Ticks)
                     {
                         DateTime started = new DateTime(previousProcessFence.StartedUtcTicks, DateTimeKind.Utc);
                         DateTime now = utcNow();

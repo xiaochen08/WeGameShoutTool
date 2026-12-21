@@ -26,6 +26,9 @@ namespace WeGameShoutTool
         private const string SevenZipDllResource = "WeGameShoutTool.runtime.7z.dll";
 
         private static readonly object CrashLock = new object();
+        private static readonly object ExtractLock = new object();
+        private static readonly System.Collections.Generic.Dictionary<string, Assembly> ResolvedAssemblies =
+            new System.Collections.Generic.Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
         private static int crashReported;
         private static bool initialized;
 
@@ -147,18 +150,63 @@ namespace WeGameShoutTool
 
         private static void ExtractResourceIfNeeded(string resourceName, string targetPath)
         {
-            Assembly asm = Assembly.GetExecutingAssembly();
-            using (Stream stream = asm.GetManifestResourceStream(resourceName))
+            lock (ExtractLock)
             {
-                if (stream == null) return;
-                if (File.Exists(targetPath) && new FileInfo(targetPath).Length == stream.Length) return;
-                string tmp = targetPath + ".tmp";
-                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
+                System.Threading.Mutex mutex = null;
+                bool acquired = false;
+                try
                 {
-                    stream.CopyTo(fs);
+                    try
+                    {
+                        bool created;
+                        mutex = new System.Threading.Mutex(false, @"Local\WAGAME.Extract." + Path.GetFileName(targetPath), out created);
+                        acquired = mutex.WaitOne(4000, false);
+                    }
+                    catch (System.Threading.AbandonedMutexException) { acquired = true; }
+                    catch { }
+
+                    Assembly asm = Assembly.GetExecutingAssembly();
+                    using (Stream stream = asm.GetManifestResourceStream(resourceName))
+                    {
+                        if (stream == null) return;
+                        if (File.Exists(targetPath) && new FileInfo(targetPath).Length == stream.Length) return;
+                        string tmp = targetPath + "." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        try
+                        {
+                            using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
+                            {
+                                stream.CopyTo(fs);
+                                fs.Flush(true);
+                            }
+                            if (File.Exists(targetPath))
+                            {
+                                try { File.Replace(tmp, targetPath, null, true); }
+                                catch
+                                {
+                                    // Existing file may be in use by another running instance with same content
+                                    if (File.Exists(targetPath) && new FileInfo(targetPath).Length == stream.Length) return;
+                                    throw;
+                                }
+                            }
+                            else
+                            {
+                                File.Move(tmp, targetPath);
+                            }
+                        }
+                        finally
+                        {
+                            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        }
+                    }
                 }
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                File.Move(tmp, targetPath);
+                finally
+                {
+                    if (mutex != null)
+                    {
+                        if (acquired) { try { mutex.ReleaseMutex(); } catch { } }
+                        try { mutex.Dispose(); } catch { }
+                    }
+                }
             }
         }
 
@@ -167,6 +215,12 @@ namespace WeGameShoutTool
             try
             {
                 string simpleName = new AssemblyName(args.Name).Name;
+                lock (ResolvedAssemblies)
+                {
+                    Assembly cached;
+                    if (ResolvedAssemblies.TryGetValue(simpleName, out cached)) return cached;
+                }
+
                 string resourceName = null;
                 if (string.Equals(simpleName, "Microsoft.Web.WebView2.Core", StringComparison.OrdinalIgnoreCase))
                 {
@@ -190,7 +244,12 @@ namespace WeGameShoutTool
                         if (read <= 0) break;
                         offset += read;
                     }
-                    return Assembly.Load(raw);
+                    Assembly loaded = Assembly.Load(raw);
+                    lock (ResolvedAssemblies)
+                    {
+                        ResolvedAssemblies[simpleName] = loaded;
+                    }
+                    return loaded;
                 }
             }
             catch (Exception ex)
@@ -251,10 +310,27 @@ namespace WeGameShoutTool
                             string target = Path.Combine(cacheDir, "WebView2Loader.dll");
                             if (!File.Exists(target) || new FileInfo(target).Length != raw.Length)
                             {
-                                string tmp = target + ".tmp";
-                                File.WriteAllBytes(tmp, raw);
-                                if (File.Exists(target)) File.Delete(target);
-                                File.Move(tmp, target);
+                                string tmp = target + "." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                                try
+                                {
+                                    File.WriteAllBytes(tmp, raw);
+                                    if (File.Exists(target))
+                                    {
+                                        try { File.Replace(tmp, target, null, true); }
+                                        catch
+                                        {
+                                            if (!(File.Exists(target) && new FileInfo(target).Length == raw.Length)) throw;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        File.Move(tmp, target);
+                                    }
+                                }
+                                finally
+                                {
+                                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                                }
                             }
                             SetDllDirectory(cacheDir);
                             IntPtr h = LoadLibrary(target);

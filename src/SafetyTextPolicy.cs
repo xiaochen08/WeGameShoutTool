@@ -69,10 +69,6 @@ namespace WeGameShoutTool
 
         public static void LoadRules(string path)
         {
-            lock (SyncRoot)
-            {
-                activeSnapshot = null;
-            }
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 throw new FileNotFoundException("安全规则文件不存在。", path);
@@ -250,6 +246,9 @@ namespace WeGameShoutTool
                 char c = FoldSubstitution(raw);
                 UnicodeCategory category = CharUnicodeInfo.GetUnicodeCategory(c);
                 if (char.IsWhiteSpace(c)
+                    || char.IsControl(c)
+                    || category == UnicodeCategory.Format
+                    || category == UnicodeCategory.Control
                     || category == UnicodeCategory.ConnectorPunctuation
                     || category == UnicodeCategory.DashPunctuation
                     || category == UnicodeCategory.OpenPunctuation

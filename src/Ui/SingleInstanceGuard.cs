@@ -187,13 +187,19 @@ namespace WeGameShoutTool.Ui
                 //         -> smoothly restore/bring the running instance to foreground without asking to kill it.
                 if (!elevateRestart && (VersionAuthority.HasRedirectedArg(args) || !HasVisibleMainWindow(existing)))
                 {
-                    if (DesktopIntegration.TrySignalShowMain())
+                    bool signaled = DesktopIntegration.TrySignalShowMain();
+                    if (!signaled)
                     {
-                        guard.Dispose();
-                        shouldExit = true;
-                        return null;
+                        BringExistingToForeground(existing);
+                        if (!HasVisibleMainWindow(existing))
+                        {
+                            MessageBox.Show(
+                                "软件已在后台运行（可能在系统托盘或以管理员权限运行）。\r\n请点击右下角托盘图标打开主页。",
+                                "WAGAME 喊话自定义工具",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Information);
+                        }
                     }
-                    BringExistingToForeground(existing);
                     guard.Dispose();
                     shouldExit = true;
                     return null;

@@ -27,18 +27,69 @@ namespace WeGameShoutTool.Ui
 
         public static volatile bool IsSessionEnding;
 
+        public static System.Threading.EventWaitHandle CreateShowMainEvent()
+        {
+            try
+            {
+                var security = new System.Security.AccessControl.EventWaitHandleSecurity();
+                var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+                if (user != null)
+                {
+                    security.AddAccessRule(new System.Security.AccessControl.EventWaitHandleAccessRule(
+                        user,
+                        System.Security.AccessControl.EventWaitHandleRights.FullControl,
+                        System.Security.AccessControl.AccessControlType.Allow));
+                }
+                var authUsers = new System.Security.Principal.SecurityIdentifier(
+                    System.Security.Principal.WellKnownSidType.AuthenticatedUserSid, null);
+                security.AddAccessRule(new System.Security.AccessControl.EventWaitHandleAccessRule(
+                    authUsers,
+                    System.Security.AccessControl.EventWaitHandleRights.Modify | System.Security.AccessControl.EventWaitHandleRights.Synchronize,
+                    System.Security.AccessControl.AccessControlType.Allow));
+
+                bool createdNew;
+                return new System.Threading.EventWaitHandle(
+                    false,
+                    System.Threading.EventResetMode.AutoReset,
+                    ShowMainEventName,
+                    out createdNew,
+                    security);
+            }
+            catch
+            {
+                bool createdNew;
+                return new System.Threading.EventWaitHandle(
+                    false,
+                    System.Threading.EventResetMode.AutoReset,
+                    ShowMainEventName,
+                    out createdNew);
+            }
+        }
+
         public static bool TrySignalShowMain()
         {
             try
             {
-                using (System.Threading.EventWaitHandle evt = System.Threading.EventWaitHandle.OpenExisting(ShowMainEventName))
+                using (System.Threading.EventWaitHandle evt = System.Threading.EventWaitHandle.OpenExisting(
+                    ShowMainEventName,
+                    System.Security.AccessControl.EventWaitHandleRights.Modify | System.Security.AccessControl.EventWaitHandleRights.Synchronize))
                 {
                     return evt.Set();
                 }
             }
             catch
             {
-                return false;
+                try
+                {
+                    using (System.Threading.EventWaitHandle evt = System.Threading.EventWaitHandle.OpenExisting(ShowMainEventName))
+                    {
+                        return evt.Set();
+                    }
+                }
+                catch
+                {
+                    return false;
+                }
             }
         }
 

@@ -35,16 +35,19 @@ namespace WeGameShoutTool
 
         private readonly string[] categories;
         private readonly List<IdiomItem> items;
+        private readonly Dictionary<int, IdiomItem> itemsById;
         private readonly HashSet<string> protectedSendTexts;
 
         private IdiomLibrary(string[] categories, List<IdiomItem> items)
         {
             this.categories = categories ?? new string[0];
             this.items = items ?? new List<IdiomItem>();
+            itemsById = new Dictionary<int, IdiomItem>(this.items.Count);
             protectedSendTexts = new HashSet<string>(StringComparer.Ordinal);
             foreach (IdiomItem item in this.items)
             {
                 if (item == null) continue;
+                itemsById[item.id] = item;
                 if (!string.IsNullOrWhiteSpace(item.s)) protectedSendTexts.Add(item.s.Trim());
                 if (!string.IsNullOrWhiteSpace(item.i) && !string.IsNullOrWhiteSpace(item.d))
                 {
@@ -85,8 +88,8 @@ namespace WeGameShoutTool
 
         public IdiomItem GetById(int id)
         {
-            if (id < 0 || id >= items.Count) return null;
-            return items[id];
+            IdiomItem found;
+            return itemsById.TryGetValue(id, out found) ? found : null;
         }
 
         public string[] BuildRandomTenBodies(int categoryIndex, Random rng)
