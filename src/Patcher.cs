@@ -72,6 +72,24 @@ namespace WeGameShoutTool
             return "je(()=>{const s=async()=>{const g=globalThis,p=g.__wgstP||(g.__wgstP=(Math.random()+\"\").slice(2)),C={cache:\"no-store\"};let M,t=\"query\",z=0;const R=(n,u)=>{if(!M?.resultUrl)return;const P=typeof r==\"object\"&&r?.value!==void 0?+(r.value==1):\"\",A=typeof o==\"object\"?o?.value?.announce:void 0,N=A===void 0||A===100?\"\":+((A?.user??A)==1);fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+(P!==\"\"?\"&pure=\"+P:\"\")+(N!==\"\"?\"&ann=\"+N:\"\"),C).catch(()=>{})},start=Date.now(),tm=setTimeout(()=>{z=1;R(-4,1)}," + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + ");try{const a=await fetch(\"" + Endpoint + "?page=\"+p,C);if(a.status===423||a.status===409)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";const au=await WgAuth();if(z)return R(-4);if(au===null)throw t;t=\"read\";const b=await fs();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const q=b.shout_message?JSON.parse(On.decode(b.shout_message)):{};q.title===\"自定义\"&&delete q.title;const k=Object.keys(w).slice(0,10),eq=d=>k.every(i=>String(d[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-start>=" + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + "){z=1;return R(-4,1)}if(eq(q)){t=\"compare\";R(-2);return}const pl={...q,...w,title:q.title||w.title,key:q.key||w.key};t=\"save\";const res=await In(pl);let n=res?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await fs();if(!d||d.result?.error_code)throw t;d=d.shout_message?JSON.parse(On.decode(d.shout_message)):d;if(eq(d)){t=\"verified\";typeof m==\"function\"&&await m().catch(()=>{})}else n=-3}R(n)}catch(e){R(-1)}finally{clearTimeout(tm)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture) + ")," + V675MountTail;
         }
 
+        private static string BuildDynamicWgAuth(string tgpVar)
+        {
+            return "const WgAuth=()=>new Promise(a=>" + tgpVar + ".get({app:\"0\",cmd:\"m_get_client_info\",timeout:5e3,success(e){const d=e?.data,s=(k,v)=>WgCk.set(k,v,{path:\"/\",domain:document.domain});if(!d?.uin)return a(null);s(\"puin\",d.uin),s(\"pkey\",d.pkey),s(\"paid\",d.zone),s(\"tgp_id\",d.tgp_id),s(\"tgp_ticket\",d.tgp_ticket),a(d)},fail:()=>a(null)}));";
+        }
+
+        private static string BuildDynamicSplitStrongMount(
+            string onMountFn,
+            string mountTail,
+            string getFn,
+            string saveFn,
+            string codecVar,
+            string pureModeVar,
+            string settingDataVar,
+            string executeCurAnnounceVar)
+        {
+            return onMountFn + "(()=>{const s=async()=>{const g=globalThis,p=g.__wgstP||(g.__wgstP=(Math.random()+\"\").slice(2)),C={cache:\"no-store\"};let M,t=\"query\",z=0;const R=(n,u)=>{if(!M?.resultUrl)return;const P=typeof " + pureModeVar + "==\"object\"&&" + pureModeVar + "?.value!==void 0?+(" + pureModeVar + ".value==1):\"\",A=typeof " + settingDataVar + "==\"object\"?" + settingDataVar + "?.value?.announce:void 0,N=A===void 0||A===100?\"\":+((A?.user??A)==1);fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+(P!==\"\"?\"&pure=\"+P:\"\")+(N!==\"\"?\"&ann=\"+N:\"\"),C).catch(()=>{})},T=Date.now(),I=setTimeout(()=>{z=1;R(-4,1)},15e3);try{const a=await fetch(\"" + Endpoint + "?page=\"+p,C);if(a.status===423||a.status===409)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";if(await WgAuth()===null||z)return z?R(-4):R(-1);t=\"read\";const b=await " + getFn + "();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const q=b.shout_message?JSON.parse(" + codecVar + ".decode(b.shout_message)):{};q.title===\"自定义\"&&delete q.title;const k=Object.keys(w).slice(0,10),E=d=>k.every(i=>String(d[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-T>=15e3){z=1;return R(-4,1)}if(E(q)){t=\"compare\";R(-2);return}t=\"save\";let n=(await " + saveFn + "({...q,...w,title:q.title||w.title,key:q.key||w.key}))?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await " + getFn + "();if(!d||d.result?.error_code)throw t;d=d.shout_message?JSON.parse(" + codecVar + ".decode(d.shout_message)):d;E(d)?(t=\"verified\",typeof " + executeCurAnnounceVar + "==\"function\"&&await " + executeCurAnnounceVar + "().catch(()=>{})):n=-3}R(n)}catch(e){R(-1)}finally{clearTimeout(I)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,1e4)," + mountTail;
+        }
+
         private static string BuildStrongMount(string mount)
         {
             return mount + "(()=>{const s=async()=>{const g=globalThis;g.__wgstPageId||(g.__wgstPageId=Math.random().toString(36).slice(2));const p=g.__wgstPageId;let m,t=\"query\",z=0;const r=(n,tm)=>m&&m.resultUrl&&fetch(m.resultUrl+n+\"&stage=\"+t+(tm?\"&timeout=1\":\"\"),{cache:\"no-store\"}).catch(()=>{}),start=Date.now(),timer=setTimeout(()=>{z=1;r(-4,true)}," + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + ");try{const a=await fetch(\"" + Endpoint + "?page=\"+p,{cache:\"no-store\"});if(a.status===423||a.status===409)return;if(!a.ok)throw Error(a.status);const w=await a.json();m=w.__wgst||{};delete w.__wgst;if(z){r(-4);return}t=\"login\";const au=await WgAuth();if(z){r(-4);return}if(au===null)throw Error(\"auth\");t=\"read\";const b=await zt();if(z){r(-4);return}const ec=b?.result?.error_code;if(!b||(ec!==void 0&&ec!==0&&ec!==8000004))throw Error(\"read\");t=\"decode\";const q=b?.shout_message?JSON.parse(Gt.decode(b.shout_message)):{};if(q.title===\"自定义\")delete q.title;const k=Object.keys(w).slice(0,10),same=k.every(i=>String(q[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-start>=" + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + "){z=1;r(-4,true);return}if(same){t=\"compare\";r(-2);return}w.title=q.title||w.title;w.key=q.key||w.key;t=\"save\";const v=await ft(w);let n=v?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await zt();const dec=d?.result?.error_code;if(!d||(dec!==void 0&&dec!==0))throw Error(\"readback\");d=d?.shout_message?JSON.parse(Gt.decode(d.shout_message)):d||{};if(!k.every(i=>String(d[i]??\"\").trim()===String(w[i]??\"\").trim()))n=-3;else{t=\"verified\";typeof u==\"function\"&&await u().catch(()=>{})}}r(n)}catch(e){console.error(e);r(-1)}finally{clearTimeout(timer)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture) + ")," + LegacyMountTail;
@@ -93,6 +111,7 @@ namespace WeGameShoutTool
             public int LegacySingleBundlePageCount;
             public int SplitV675PageCount;
             public DateTime NewestSettingPageFileWriteTime;
+            public DateTime NewestSplitSettingPageFileWriteTime;
         }
 
         public static string PatchSourceForTesting(string source)
@@ -167,6 +186,16 @@ namespace WeGameShoutTool
                     throw new InvalidOperationException("补丁结果未通过完整性检查，已停止修改。");
                 }
                 return v675Result;
+            }
+
+            string dynamicSplitPatched;
+            if (IsModernSplitSettingPage(source) && TryPatchModernSplitBundle(source, out dynamicSplitPatched))
+            {
+                if (!IsFullyPatched(dynamicSplitPatched))
+                {
+                    throw new InvalidOperationException("动态拆分包补丁结果未通过完整性检查，已停止修改。");
+                }
+                return dynamicSplitPatched;
             }
 
             bool looksCompatible = source.Contains("_plugin-vue_export-helper")
@@ -576,7 +605,9 @@ namespace WeGameShoutTool
                     return result;
                 }
                 DateTime relevantNewestWrite = requireSplitV675
-                    ? candidates.Max(c => c.FileWriteTime)
+                    ? (scan.NewestSplitSettingPageFileWriteTime > DateTime.MinValue
+                        ? scan.NewestSplitSettingPageFileWriteTime
+                        : candidates.Max(c => c.FileWriteTime))
                     : scan.NewestSettingPageFileWriteTime;
                 int selectedIndex = SelectCurrentCacheCandidateIndexForTesting(
                     candidates.Select(c => c.FileWriteTime).ToArray(),
@@ -693,7 +724,9 @@ namespace WeGameShoutTool
             }
 
             DateTime relevantNewestWrite = requireSplitV675
-                ? candidates.Max(c => c.FileWriteTime)
+                ? (scan.NewestSplitSettingPageFileWriteTime > DateTime.MinValue
+                    ? scan.NewestSplitSettingPageFileWriteTime
+                    : candidates.Max(c => c.FileWriteTime))
                 : scan.NewestSettingPageFileWriteTime;
             int selectedIndex = SelectCurrentCacheCandidateIndexForTesting(
                 candidates.Select(c => c.FileWriteTime).ToArray(),
@@ -912,12 +945,16 @@ namespace WeGameShoutTool
                             }
                             string source = ReadGzipText(file);
                             bool isSettingPage = IsSettingPageSource(source);
-                            bool isSplitV675 = source.Contains(V675OldSave) || source.Contains(V675NewSave);
+                            bool isSplitV675 = IsModernSplitSettingPage(source)
+                                || source.Contains(V675OldSave)
+                                || source.Contains(V675NewSave);
                             bool hasSaveInterface = source.Contains(OldSave)
                                 || source.Contains(NewSave)
                                 || source.Contains(CurrentOldSave)
                                 || source.Contains(CurrentNewSave)
-                                || isSplitV675;
+                                || source.Contains(V675OldSave)
+                                || source.Contains(V675NewSave)
+                                || (isSplitV675 && CanPatchModernSplitBundle(source));
                             entry = new CachedScanEntry
                             {
                                 Length = len,
@@ -959,8 +996,15 @@ namespace WeGameShoutTool
                         if (entry.IsSettingPage)
                         {
                             scan.SettingPageCount++;
-                            if (entry.IsSplitV675) scan.SplitV675PageCount++;
-                            else scan.LegacySingleBundlePageCount++;
+                            if (entry.IsSplitV675)
+                            {
+                                scan.SplitV675PageCount++;
+                                if (mtime > scan.NewestSplitSettingPageFileWriteTime) scan.NewestSplitSettingPageFileWriteTime = mtime;
+                            }
+                            else
+                            {
+                                scan.LegacySingleBundlePageCount++;
+                            }
                             if (mtime > scan.NewestSettingPageFileWriteTime) scan.NewestSettingPageFileWriteTime = mtime;
                         }
                         if (entry.HasSaveInterface) scan.SaveInterfaceCount++;
@@ -1203,6 +1247,7 @@ namespace WeGameShoutTool
                 string name = "candidate-" + attempt.ToString("D4", CultureInfo.InvariantCulture) + "-pad-" + padLength.ToString(CultureInfo.InvariantCulture) + ".gz";
                 string output = Path.Combine(runDirectory, name);
                 RunSevenZip(sevenZip, runDirectory, name);
+                StripGzipFileNameIfPresent(output);
                 return new CompressionCandidate { Path = output, Length = new FileInfo(output).Length, PadLength = padLength };
             };
 
@@ -1297,6 +1342,26 @@ namespace WeGameShoutTool
                 }
             }
             throw new InvalidOperationException("没有找到与原缓存完全等长的安全候选文件，已停止写入。");
+        }
+
+        private static void StripGzipFileNameIfPresent(string gzipPath)
+        {
+            // 7-Zip writes a 11-byte FNAME header ("payload.js\0") when compressing payload.js,
+            // whereas Chromium HTTP cache entries omit FNAME (FLG=0x00). Stripping FNAME reclaims
+            // 11 bytes of pure compression headroom while remaining 100% RFC 1952 valid.
+            byte[] raw = File.ReadAllBytes(gzipPath);
+            if (raw.Length < 20 || raw[0] != 0x1F || raw[1] != 0x8B || raw[2] != 8) return;
+            byte flg = raw[3];
+            // Only strip when FNAME (0x08) is set and no FEXTRA (0x04), FCOMMENT (0x10), or FHCRC (0x02) precedes/follows it
+            if ((flg & 0x08) == 0 || (flg & 0x16) != 0) return;
+            int nulIdx = Array.IndexOf<byte>(raw, 0, 10);
+            if (nulIdx < 10 || nulIdx + 8 >= raw.Length) return;
+            int nameBytes = (nulIdx - 10) + 1;
+            byte[] stripped = new byte[raw.Length - nameBytes];
+            Array.Copy(raw, 0, stripped, 0, 10);
+            stripped[3] = (byte)(flg & ~0x08);
+            Array.Copy(raw, nulIdx + 1, stripped, 10, raw.Length - (nulIdx + 1));
+            File.WriteAllBytes(gzipPath, stripped);
         }
 
         private static bool TryBuildFextraExactGzip(string baselinePath, string outputPath, int exactExtraBytes)
@@ -1396,6 +1461,209 @@ namespace WeGameShoutTool
             }
         }
 
+        private static bool IsModernSplitSettingPage(string source)
+        {
+            return IsSettingPageSource(source)
+                && source.Contains("@tencent/wegame-web-sdk")
+                && source.Contains("\"GetShoutMessage\"")
+                && source.Contains("\"SetShoutMessage\"");
+        }
+
+        private static bool CanPatchModernSplitBundle(string source)
+        {
+            if (IsFullyPatched(source)) return true;
+            string patched;
+            return TryPatchModernSplitBundle(source, out patched) && IsFullyPatched(patched);
+        }
+
+        private static Match RequireSingleRegexMatch(string input, string pattern, out MatchCollection allMatches)
+        {
+            allMatches = Regex.Matches(input, pattern);
+            return allMatches.Count == 1 ? allMatches[0] : null;
+        }
+
+        private static bool TryPatchModernSplitBundle(string source, out string patched)
+        {
+            patched = null;
+            if (!IsModernSplitSettingPage(source))
+            {
+                return false;
+            }
+
+            try
+            {
+                string current = source;
+                MatchCollection matches;
+
+                // 1. Extract getFn ("GetShoutMessage") and saveFn + codecVar ("SetShoutMessage")
+                Match getMatch = RequireSingleRegexMatch(
+                    current,
+                    @"(?<getFn>[\w$]+)=async\(\)=>\{if\(![\w$]+\)return null;try\{const [\w$]+=\{from_src:""lol_helper_setting""\},[\w$]+=[\w$]+\(""GetShoutMessage""\)",
+                    out matches);
+                if (getMatch == null) return false;
+                string getFn = getMatch.Groups["getFn"].Value;
+
+                Match setMatch = RequireSingleRegexMatch(
+                    current,
+                    @"(?<saveFn>[\w$]+)=[\w$]+=>\{const [\w$]+=JSON\.stringify\([\w$]+\),[\w$]+=\{shout_message:(?<codec>[\w$]+)\.encode\([\w$]+\),from_src:""lol_helper_setting""\},[\w$]+=[\w$]+\(""SetShoutMessage""\)",
+                    out matches);
+                if (setMatch == null) return false;
+                string saveFn = setMatch.Groups["saveFn"].Value;
+                string codecVar = setMatch.Groups["codec"].Value;
+
+                // 2. Patch @tencent/wegame-web-sdk import + WgAuth helper
+                Match sdkMatch = RequireSingleRegexMatch(
+                    current,
+                    @"import\{(?<body>[^\}]+)\}from""@tencent/wegame-web-sdk"";(?:const WgAuth=\(\)=>new Promise\([\s\S]*?fail(?:\(\)\{a\(null\)\}|:\(\)=>a\(null\))\}\)\)?;)?",
+                    out matches);
+                if (sdkMatch == null) return false;
+                string importBody = sdkMatch.Groups["body"].Value;
+                Match tgpMatch = Regex.Match(importBody, @"\btgp\s+as\s+(?<tgp>[\w$]+)\b");
+                if (!tgpMatch.Success) return false;
+                string tgpVar = tgpMatch.Groups["tgp"].Value;
+                string patchedImportBody = importBody.Contains("cookie as WgCk")
+                    ? importBody
+                    : Regex.Replace(importBody, @"\btgp\s+as\s+" + Regex.Escape(tgpVar) + @"\b", "tgp as " + tgpVar + ",cookie as WgCk");
+                string expectedSdkBlock = "import{" + patchedImportBody + "}from\"@tencent/wegame-web-sdk\";" + BuildDynamicWgAuth(tgpVar);
+                current = current.Substring(0, sdkMatch.Index) + expectedSdkBlock + current.Substring(sdkMatch.Index + sdkMatch.Length);
+
+                // 3. Patch store read initializer: <helper>(()=>getFn(),null,{}) -> <helper>(async()=>{await WgAuth();return getFn()},null,{})
+                Match readInitMatch = RequireSingleRegexMatch(
+                    current,
+                    @"(?<helper>[\w$]+)\((?:\(\)=>" + Regex.Escape(getFn) + @"\(\)|async\(\)=>\{await WgAuth\(\);return " + Regex.Escape(getFn) + @"\(\)\}),null,\{\}\)",
+                    out matches);
+                if (readInitMatch == null) return false;
+                string stateHelper = readInitMatch.Groups["helper"].Value;
+                string expectedReadInit = stateHelper + "(async()=>{await WgAuth();return " + getFn + "()},null,{})";
+                current = current.Substring(0, readInitMatch.Index) + expectedReadInit + current.Substring(readInitMatch.Index + readInitMatch.Length);
+
+                // 4. Locate __name:"others" component scope to patch custom shout flag, input mode, auto-reset guard & manual save handler safely
+                int othersAnchor = current.IndexOf("__name:\"others\"", StringComparison.Ordinal);
+                if (othersAnchor < 0 || current.IndexOf("__name:\"others\"", othersAnchor + 15, StringComparison.Ordinal) >= 0) return false;
+                int othersStart = Math.Max(0, othersAnchor - 80);
+                int othersEndMarker = current.IndexOf("\"__isScriptSetup\"", othersAnchor, StringComparison.Ordinal);
+                if (othersEndMarker < 0) return false;
+                int othersEnd = Math.Min(current.Length, othersEndMarker + 80);
+                string othersChunk = current.Substring(othersStart, othersEnd - othersStart);
+
+                Match flagMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @",(?<flag>[\w$]+)=![01],(?<titleVar>[\w$]+)=""自定义"",(?<head>[\w$]+=[\w$]+\(\{__name:""others"")",
+                    out matches);
+                if (flagMatch == null) return false;
+                string customFlag = flagMatch.Groups["flag"].Value;
+                string customTitle = flagMatch.Groups["titleVar"].Value;
+                string expectedFlagBlock = "," + customFlag + "=!0," + customTitle + "=\"自定义\"," + flagMatch.Groups["head"].Value;
+                othersChunk = othersChunk.Substring(0, flagMatch.Index) + expectedFlagBlock + othersChunk.Substring(flagMatch.Index + flagMatch.Length);
+
+                Match editArrMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @"(?<editArr>[\w$]+)\.value=new Array\([\w$]+\)\.fill\(!0\)",
+                    out matches);
+                if (editArrMatch == null) return false;
+                string editArr = editArrMatch.Groups["editArr"].Value;
+
+                Match modeFnMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @",(?<modeFn>[\w$]+)=(?<arg>[\w$]+)=>(?:!0|!" + Regex.Escape(customFlag) + @"|" + Regex.Escape(editArr) + @"\.value\[\k<arg>\])",
+                    out matches);
+                if (modeFnMatch == null) return false;
+                string modeFn = modeFnMatch.Groups["modeFn"].Value;
+                string modeArg = modeFnMatch.Groups["arg"].Value;
+                string expectedModeFn = "," + modeFn + "=" + modeArg + "=>" + editArr + ".value[" + modeArg + "]";
+                othersChunk = othersChunk.Substring(0, modeFnMatch.Index) + expectedModeFn + othersChunk.Substring(modeFnMatch.Index + modeFnMatch.Length);
+
+                Match resetGuardMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @"if\((?:!1&&)?(?<tVar>[\w$]+)===" + Regex.Escape(customTitle) + @"\)\{",
+                    out matches);
+                if (resetGuardMatch == null) return false;
+                string expectedResetGuard = "if(!1&&" + resetGuardMatch.Groups["tVar"].Value + "===" + customTitle + "){";
+                othersChunk = othersChunk.Substring(0, resetGuardMatch.Index) + expectedResetGuard + othersChunk.Substring(resetGuardMatch.Index + resetGuardMatch.Length);
+
+                Match toastMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @"(?<toast>[\w$]+)\.info\(\{description:""确认恢复默认喊话吗？""",
+                    out matches);
+                if (toastMatch == null) return false;
+                string toastVar = toastMatch.Groups["toast"].Value;
+
+                Match saveHandlerMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @"(?<sh>[\w$]+)=(?:async)?\(\)=>\{const (?<acc>[\w$]+)=\{\},(?<pl>[\w$]+)=\{title:(?<cur>[\w$]+)\.value\.title,key:\k<cur>\.value\.key,\.\.\.\k<cur>\.value\.contents\.reduce\(\((?<r1>[\w$]+),(?<r2>[\w$]+),(?<r3>[\w$]+)\)=>\(\{\.\.\.\k<r1>,\[\k<r3>\]:\k<r2>\}\),\k<acc>\)\};(?:" + Regex.Escape(saveFn) + @"\(\k<pl>\)|try\{await WgAuth\(\);const V=await " + Regex.Escape(saveFn) + @"\(\k<pl>\)[\s\S]*?description:""保存失败""\}\)\})\}",
+                    out matches);
+                if (saveHandlerMatch == null) return false;
+                string sh = saveHandlerMatch.Groups["sh"].Value;
+                string acc = saveHandlerMatch.Groups["acc"].Value;
+                string pl = saveHandlerMatch.Groups["pl"].Value;
+                string cur = saveHandlerMatch.Groups["cur"].Value;
+                string r1 = saveHandlerMatch.Groups["r1"].Value;
+                string r2 = saveHandlerMatch.Groups["r2"].Value;
+                string r3 = saveHandlerMatch.Groups["r3"].Value;
+                string expectedSaveHandler = sh + "=async()=>{const " + acc + "={}," + pl + "={title:" + cur + ".value.title,key:" + cur + ".value.key,..." + cur + ".value.contents.reduce((" + r1 + "," + r2 + "," + r3 + ")=>({..." + r1 + ",[" + r3 + "]:" + r2 + "})," + acc + ")};try{await WgAuth();const V=await " + saveFn + "(" + pl + "),E=V?.result?.error_code;return " + toastVar + ".info({description:E===0?\"喊话已保存\":\"保存失败:\"+(E??-1)}),V}catch(V){" + toastVar + ".info({description:\"保存失败\"})}}";
+                othersChunk = othersChunk.Substring(0, saveHandlerMatch.Index) + expectedSaveHandler + othersChunk.Substring(saveHandlerMatch.Index + saveHandlerMatch.Length);
+
+                current = current.Substring(0, othersStart) + othersChunk + current.Substring(othersEnd);
+
+                // 5. Locate __name:"index" root component scope to patch strong-override mount polling & unmount cleanup
+                int indexAnchor = current.IndexOf("__name:\"index\"", StringComparison.Ordinal);
+                if (indexAnchor < 0 || current.IndexOf("__name:\"index\"", indexAnchor + 14, StringComparison.Ordinal) >= 0) return false;
+                string indexChunk = current.Substring(indexAnchor);
+
+                Match stateVarsMatch = RequireSingleRegexMatch(
+                    indexChunk,
+                    @"\{settingData:(?<sData>[\w$]+),executeSettings:[\w$]+,pureMode:(?<pMode>[\w$]+),setPureMode:[\w$]+\}=[\w$]+\(\),\{originalAnnounceList:[\w$]+,executeCurAnnounce:(?<execCur>[\w$]+)\}=[\w$]+\(\)",
+                    out matches);
+                if (stateVarsMatch == null) return false;
+                string sData = stateVarsMatch.Groups["sData"].Value;
+                string pMode = stateVarsMatch.Groups["pMode"].Value;
+                string execCur = stateVarsMatch.Groups["execCur"].Value;
+
+                Match mountBlockMatch = RequireSingleRegexMatch(
+                    indexChunk,
+                    @";(?<onMount>[\w$]+)\(\(\)=>\{(?:const s=async\(\)=>\{[\s\S]*?\)," + @")?(?<tail>[\w$]+\(""setting""\),[\w$]+\(""mounted""\),window\.addEventListener\(""popstate"",(?<popFn>[\w$]+)\),window\.addEventListener\(""hashchange"",\k<popFn>\),[\w$]+\(\),[\w$]+\(\)\}\))",
+                    out matches);
+                if (mountBlockMatch == null) return false;
+                string onMount = mountBlockMatch.Groups["onMount"].Value;
+                string mountTail = mountBlockMatch.Groups["tail"].Value;
+                string expectedMountBlock = ";" + BuildDynamicSplitStrongMount(onMount, mountTail, getFn, saveFn, codecVar, pMode, sData, execCur);
+                indexChunk = indexChunk.Substring(0, mountBlockMatch.Index) + expectedMountBlock + indexChunk.Substring(mountBlockMatch.Index + mountBlockMatch.Length);
+
+                Match unmountMatch = RequireSingleRegexMatch(
+                    indexChunk,
+                    @",(?<onUnmount>[\w$]+)\(\(\)=>\{(?:globalThis\.__wgst&&clearInterval\(globalThis\.__wgst\),)?window\.removeEventListener\(""popstate"",",
+                    out matches);
+                if (unmountMatch == null) return false;
+                string onUnmount = unmountMatch.Groups["onUnmount"].Value;
+                string expectedUnmount = "," + onUnmount + "(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst),window.removeEventListener(\"popstate\",";
+                indexChunk = indexChunk.Substring(0, unmountMatch.Index) + expectedUnmount + indexChunk.Substring(unmountMatch.Index + unmountMatch.Length);
+
+                patched = current.Substring(0, indexAnchor) + indexChunk;
+                return true;
+            }
+            catch
+            {
+                patched = null;
+                return false;
+            }
+        }
+
+        private static bool IsModernSplitBundlePatched(string source)
+        {
+            if (!IsModernSplitSettingPage(source)) return false;
+            if (!source.Contains("cookie as WgCk")
+                || !source.Contains("const WgAuth=()=>new Promise(")
+                || !source.Contains(Endpoint)
+                || !source.Contains("M.resultUrl+n+\"&stage=\"+t")
+                || !source.Contains("R(-2)")
+                || !source.Contains("globalThis.__wgst&&clearInterval(globalThis.__wgst),window.removeEventListener(\"popstate\","))
+            {
+                return false;
+            }
+            string rePatched;
+            return TryPatchModernSplitBundle(source, out rePatched) && string.Equals(rePatched, source, StringComparison.Ordinal);
+        }
+
         private static bool IsFullyPatched(string source)
         {
             bool legacyPatched = source.Contains("Ln=!0")
@@ -1421,7 +1689,7 @@ namespace WeGameShoutTool
                 && (!source.Contains("if(b===Be){") || source.Contains("if(!1&&b===Be){"))
                 && (!source.Contains(V675OldUnmount) || source.Contains(V675NewUnmount))
                 && source.Contains("R(-2)");
-            return legacyPatched || v675Patched;
+            return legacyPatched || v675Patched || IsModernSplitBundlePatched(source);
         }
 
         private static string ReplaceExactlyOnce(string source, string oldValue, string newValue, string label)

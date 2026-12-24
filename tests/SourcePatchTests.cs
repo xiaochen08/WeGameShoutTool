@@ -53,6 +53,20 @@ internal static class SourcePatchTests
             + "je(()=>{er(\"setting\"),v(\"mounted\"),window.addEventListener(\"popstate\",F),window.addEventListener(\"hashchange\",F),y(),x()}),Xn(()=>{});";
     }
 
+    private static string V680Dec24SplitWeGameSource()
+    {
+        return "import{service as ye,tgp as ut,baseRequest as ct,loadjs as ll,report as ol}from\"@tencent/wegame-web-sdk\";"
+            + "const gs=async()=>{if(!Fn)return null;try{const e={from_src:\"lol_helper_setting\"},t=Un(\"GetShoutMessage\");return await ct({url:t,data:e})}catch(e){}return null},"
+            + "Vn=e=>{const t=JSON.stringify(e),n={shout_message:Hn.encode(t),from_src:\"lol_helper_setting\"},l=Un(\"SetShoutMessage\");return ct({url:l,data:n})},"
+            + "Wn=dt(()=>{const{state:t,execute:n,isLoading:l}=tt(()=>gs(),null,{});return{executeCurAnnounce:n}}),en=!1,Me=\"自定义\",Is=A({__name:\"others\",props:{title:{},pureMode:{}},setup(e,{expose:t}){"
+            + "const n=()=>u.value[0],l=b=>!en,f=D([]),d=D({title:\"\",key:1,contents:[]});"
+            + "const G=()=>{const{title:b,key:O,...W}=m.value;if(b===Me){d.value=null}},$=()=>{const b=10;f.value=new Array(b).fill(!0)},w=()=>{Vt.info({description:\"确认恢复默认喊话吗？\"})},"
+            + "F=()=>{const b={},O={title:d.value.title,key:d.value.key,...d.value.contents.reduce((W,ue,He)=>({...W,[He]:ue}),b)};Vn(O)};"
+            + "const wt={/* 一键喊话 */};return Object.defineProperty(wt,\"__isScriptSetup\",{enumerable:!1,value:!0}),wt}}),"
+            + "lr=A({__name:\"index\",setup(){const{settingData:o,executeSettings:i,pureMode:r,setPureMode:s}=Se(),{originalAnnounceList:u,executeCurAnnounce:m}=Wn();"
+            + "const S=async()=>{};Ne(()=>{nr(\"setting\"),y(\"mounted\"),window.addEventListener(\"popstate\",C),window.addEventListener(\"hashchange\",C),g(),S()}),nl(()=>{window.removeEventListener(\"popstate\",C),window.removeEventListener(\"hashchange\",C)});return{}}});";
+    }
+
 
     private static string InvokePatch(MethodInfo method, string source)
     {
@@ -96,8 +110,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.38.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.38.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.39.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.39.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -190,6 +204,59 @@ internal static class SourcePatchTests
             string upgradedFromV623 = InvokePatch(method, simulatedV623);
             Check(upgradedFromV623 == v675Patched, "transitional V6.23 patched V6.7.5 cache upgrades cleanly to V6.24");
         }
+
+        // Regression test for 2026-12-24 Tencent CDN setting-lol hot-update (index.COZOR5DB.js) + dynamic identifier drift immunity
+        string dec24Patched = null;
+        try
+        {
+            dec24Patched = InvokePatch(method, V680Dec24SplitWeGameSource());
+        }
+        catch (TargetInvocationException ex)
+        {
+            failures++;
+            Exception inner = ex.InnerException;
+            Console.WriteLine("FAIL 2026-12-24 split WeGame source patch threw: " + (inner == null ? ex.GetType().FullName : inner.GetType().FullName + " - " + inner.Message));
+        }
+        Check(dec24Patched != null
+            && dec24Patched.Contains("tgp as ut,cookie as WgCk")
+            && dec24Patched.Contains("ut.get({app:\"0\",cmd:\"m_get_client_info\"")
+            && dec24Patched.Contains("tt(async()=>{await WgAuth();return gs()},null,{})")
+            && dec24Patched.Contains(",en=!0,Me=\"自定义\"")
+            && dec24Patched.Contains(",l=b=>f.value[b]")
+            && dec24Patched.Contains("if(!1&&b===Me){")
+            && dec24Patched.Contains("F=async()=>{")
+            && dec24Patched.Contains("const V=await Vn(O)")
+            && dec24Patched.Contains("Vt.info({description:")
+            && dec24Patched.Contains("Ne(()=>{const s=async()=>{")
+            && dec24Patched.Contains("await gs()")
+            && dec24Patched.Contains("Hn.decode(b.shout_message)")
+            && dec24Patched.Contains("await Vn({")
+            && dec24Patched.Contains("nl(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst),window.removeEventListener(\"popstate\",C)"),
+            "2026-12-24 Tencent hot-updated split bundle (index.COZOR5DB.js) is dynamically resolved and patched completely");
+        Check(dec24Patched != null && InvokePatch(method, dec24Patched) == dec24Patched,
+            "2026-12-24 dynamically patched split bundle remains idempotent");
+
+        // Future Rollup rebuild immunity test with completely drifted identifier names
+        string futureRebundled = V680Dec24SplitWeGameSource()
+            .Replace("tgp as ut", "tgp as qt")
+            .Replace("gs=", "ks=").Replace("gs()", "ks()")
+            .Replace("Vn=", "Zn=").Replace("Vn(O)", "Zn(O)")
+            .Replace("Hn.encode", "Jn.encode")
+            .Replace("en=!1", "rn=!1").Replace("!en", "!rn")
+            .Replace("Me=\"自定义\"", "Te=\"自定义\"").Replace("b===Me", "b===Te")
+            .Replace("Vt.info", "Wt.info")
+            .Replace("Ne(()=>{", "Pe(()=>{").Replace("nl(()=>{", "rl(()=>{");
+        string futurePatched = InvokePatch(method, futureRebundled);
+        Check(futurePatched != null
+            && futurePatched.Contains("qt.get({app:\"0\"")
+            && futurePatched.Contains("await ks()")
+            && futurePatched.Contains("Jn.decode(b.shout_message)")
+            && futurePatched.Contains("await Zn({")
+            && futurePatched.Contains(",rn=!0,Te=\"自定义\"")
+            && futurePatched.Contains("Pe(()=>{const s=async()=>{")
+            && futurePatched.Contains("rl(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst)")
+            && InvokePatch(method, futurePatched) == futurePatched,
+            "semantic anchor dynamic patcher automatically adapts to future Vite/Rollup minified variable drift");
         MethodInfo buildPhrasesJson = patcher.GetMethod("BuildPhrasesJson", BindingFlags.Public | BindingFlags.Static);
         Check(buildPhrasesJson != null, "phrases JSON builder exists");
         if (buildPhrasesJson != null)
@@ -738,7 +805,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.38", "tool version is centralized at 6.38");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.39", "tool version is centralized at 6.39");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
