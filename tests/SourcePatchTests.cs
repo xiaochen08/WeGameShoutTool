@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Web.Script.Serialization;
 using System.Drawing;
+using System.Linq.Expressions;
 using System.Windows.Forms;
 
 internal static class SourcePatchTests
@@ -59,8 +60,8 @@ internal static class SourcePatchTests
             + "const gs=async()=>{if(!Fn)return null;try{const e={from_src:\"lol_helper_setting\"},t=Un(\"GetShoutMessage\");return await ct({url:t,data:e})}catch(e){}return null},"
             + "Vn=e=>{const t=JSON.stringify(e),n={shout_message:Hn.encode(t),from_src:\"lol_helper_setting\"},l=Un(\"SetShoutMessage\");return ct({url:l,data:n})},"
             + "Wn=dt(()=>{const{state:t,execute:n,isLoading:l}=tt(()=>gs(),null,{});return{executeCurAnnounce:n}}),en=!1,Me=\"自定义\",Is=A({__name:\"others\",props:{title:{},pureMode:{}},setup(e,{expose:t}){"
-            + "const n=()=>u.value[0],l=b=>!en,f=D([]),d=D({title:\"\",key:1,contents:[]});"
-            + "const G=()=>{const{title:b,key:O,...W}=m.value;if(b===Me){d.value=null}},$=()=>{const b=10;f.value=new Array(b).fill(!0)},w=()=>{Vt.info({description:\"确认恢复默认喊话吗？\"})},"
+            + "const n=()=>u.value[0],l=b=>!en,f=D([]),C=D(0),S=D([]),d=D({title:\"\",key:1,contents:[]});"
+            + "const G=()=>{const{title:b,key:O,...W}=m.value;if(b===Me){d.value=null};V(),$()},V=()=>{const b=[...u.value];S.value=b,C.value=S.value.findIndex(O=>O.title===d.value.title)},$=()=>{const b=10;f.value=new Array(b).fill(!0)},w=()=>{Vt.info({description:\"确认恢复默认喊话吗？\"})},"
             + "F=()=>{const b={},O={title:d.value.title,key:d.value.key,...d.value.contents.reduce((W,ue,He)=>({...W,[He]:ue}),b)};Vn(O)};"
             + "const wt={/* 一键喊话 */};return Object.defineProperty(wt,\"__isScriptSetup\",{enumerable:!1,value:!0}),wt}}),"
             + "lr=A({__name:\"index\",setup(){const{settingData:o,executeSettings:i,pureMode:r,setPureMode:s}=Se(),{originalAnnounceList:u,executeCurAnnounce:m}=Wn();"
@@ -110,8 +111,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.39.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.39.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.40.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.40.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -224,15 +225,19 @@ internal static class SourcePatchTests
             && dec24Patched.Contains(",en=!0,Me=\"自定义\"")
             && dec24Patched.Contains(",l=b=>f.value[b]")
             && dec24Patched.Contains("if(!1&&b===Me){")
+            && dec24Patched.Contains("V=()=>{const b=[...u.value,{title:Me,list:d.value.contents}];S.value=b,C.value=b.length-1}")
             && dec24Patched.Contains("F=async()=>{")
             && dec24Patched.Contains("const V=await Vn(O)")
             && dec24Patched.Contains("Vt.info({description:")
-            && dec24Patched.Contains("Ne(()=>{const s=async()=>{")
+            && dec24Patched.Contains("Ne(()=>{const g=globalThis,s=async()=>{")
+            && dec24Patched.Contains("a.status===204")
+            && dec24Patched.Contains("g._wH=M.contentHash")
+            && dec24Patched.Contains("setInterval(s,1500)")
             && dec24Patched.Contains("await gs()")
             && dec24Patched.Contains("Hn.decode(b.shout_message)")
             && dec24Patched.Contains("await Vn({")
             && dec24Patched.Contains("nl(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst),window.removeEventListener(\"popstate\",C)"),
-            "2026-12-24 Tencent hot-updated split bundle (index.COZOR5DB.js) is dynamically resolved and patched completely");
+            "2026-12-24 Tencent hot-updated split bundle (index.COZOR5DB.js) is dynamically resolved and patched with live reactive UI takeover and 1.5s hash-short-circuit sync");
         Check(dec24Patched != null && InvokePatch(method, dec24Patched) == dec24Patched,
             "2026-12-24 dynamically patched split bundle remains idempotent");
 
@@ -253,7 +258,7 @@ internal static class SourcePatchTests
             && futurePatched.Contains("Jn.decode(b.shout_message)")
             && futurePatched.Contains("await Zn({")
             && futurePatched.Contains(",rn=!0,Te=\"自定义\"")
-            && futurePatched.Contains("Pe(()=>{const s=async()=>{")
+            && futurePatched.Contains("Pe(()=>{const g=globalThis,s=async()=>{")
             && futurePatched.Contains("rl(()=>{globalThis.__wgst&&clearInterval(globalThis.__wgst)")
             && InvokePatch(method, futurePatched) == futurePatched,
             "semantic anchor dynamic patcher automatically adapts to future Vite/Rollup minified variable drift");
@@ -805,7 +810,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.39", "tool version is centralized at 6.39");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.40", "tool version is centralized at 6.40");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
@@ -1088,6 +1093,100 @@ internal static class SourcePatchTests
         Check(assembly.GetType("WeGameShoutTool.Ui.ApplePrimitives", false) == null, "legacy ApplePrimitives WPF UI controls are permanently removed");
         Check(assembly.GetType("WeGameShoutTool.AppleButton", false) == null, "legacy WinForms AppleControls are permanently removed");
         Check(assembly.GetType("WeGameShoutTool.Ui.WebView2ShoutWindow", false) != null, "modern WebView2ShoutWindow is the sole user-facing UI");
+
+        // Regression tests for V6.40: feature-driven force compatibility (compatCode == 2) & conditional hash 204 fast-poll
+        Type inspectionResultType = assembly.GetType("WeGameShoutTool.CacheInspectionResult", false);
+        Check(inspectionResultType != null && inspectionResultType.GetProperty("ForceCompatible", BindingFlags.Public | BindingFlags.Instance) != null,
+            "CacheInspectionResult exposes ForceCompatible flag for feature-driven smart compatibility");
+        Type viewModelType = assembly.GetType("WeGameShoutTool.ShoutViewModel", false);
+        if (viewModelType != null)
+        {
+            MethodInfo buildCompatBadge = viewModelType.GetMethod("BuildCompatibilityBadge", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo buildWorkflow = viewModelType.GetMethod("BuildWorkflow", BindingFlags.Public | BindingFlags.Static);
+            Check(buildCompatBadge != null && buildWorkflow != null, "ShoutViewModel exposes compatibility badge and workflow builders");
+            if (buildCompatBadge != null && buildWorkflow != null)
+            {
+                object forceBadge = buildCompatBadge.Invoke(null, new object[] { 2 });
+                string forceBadgeText = (string)forceBadge.GetType().GetField("Text").GetValue(forceBadge);
+                Check(forceBadgeText == "校验：强行兼容", "compatibility code 2 renders 校验：强行兼容 badge");
+                Type wgStatusType = assembly.GetType("WeGameShoutTool.WeGameStatus", false);
+                object fakeWg = Activator.CreateInstance(wgStatusType);
+                wgStatusType.GetField("IsRunning").SetValue(fakeWg, true);
+                wgStatusType.GetField("ExecutablePath").SetValue(fakeWg, toolPath);
+                wgStatusType.GetField("Version").SetValue(fakeWg, "6.9.0.99999");
+                wgStatusType.GetField("AssistantVersion").SetValue(fakeWg, "5.16.0.9999");
+                object forceWf = buildWorkflow.Invoke(null, new object[] { true, 2, fakeWg, true, true, true, false, false });
+                bool forceReady = (bool)forceWf.GetType().GetField("ReadyToApply").GetValue(forceWf);
+                Check(forceReady, "workflow allows patch installation when feature-driven force compatibility (code 2) is verified");
+            }
+        }
+        Type syncPayloadType2 = assembly.GetType("WeGameShoutTool.SyncPayload", false);
+        Type snapshotType2 = assembly.GetType("WeGameShoutTool.PhrasePlanSnapshot", false);
+        if (phraseServerType != null && syncPayloadType2 != null && snapshotType2 != null)
+        {
+            MethodInfo createSnap = snapshotType2.GetMethod("Create", BindingFlags.Public | BindingFlags.Static);
+            ConstructorInfo payloadCtor = syncPayloadType2.GetConstructor(new Type[] { typeof(string), snapshotType2 });
+            if (createSnap != null && payloadCtor != null)
+            {
+                string[] linesA = new string[] { "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10" };
+                string[] linesB = new string[] { "b1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10" };
+                object snapA = createSnap.Invoke(null, new object[] { linesA, 1L });
+                object snapB = createSnap.Invoke(null, new object[] { linesB, 2L });
+                string hashA = (string)snapA.GetType().GetProperty("ContentHash").GetValue(snapA, null);
+                string jsonA = (string)buildPhrasesJson.Invoke(null, new object[] { linesA });
+                string jsonB = (string)buildPhrasesJson.Invoke(null, new object[] { linesB });
+                Func<object> rawBoxedProvider = null;
+                bool useSecondPreset = false;
+                rawBoxedProvider = delegate
+                {
+                    return useSecondPreset
+                        ? payloadCtor.Invoke(new object[] { jsonB, snapB })
+                        : payloadCtor.Invoke(new object[] { jsonA, snapA });
+                };
+                Type funcPayloadType = typeof(Func<>).MakeGenericType(syncPayloadType2);
+                Delegate typedProvider = Expression.Lambda(
+                    funcPayloadType,
+                    Expression.Convert(Expression.Invoke(Expression.Constant(rawBoxedProvider)), syncPayloadType2)).Compile();
+                object fastSrv = Activator.CreateInstance(
+                    phraseServerType,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new object[] { 27779, typedProvider },
+                    null);
+                MethodInfo fastStart = phraseServerType.GetMethod("Start", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                MethodInfo fastStop = phraseServerType.GetMethod("Stop", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                PropertyInfo fastPureProp = phraseServerType.GetProperty("LastPagePureMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                PropertyInfo fastAnnProp = phraseServerType.GetProperty("LastPageAnnounceEnabled", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                try
+                {
+                    fastStart.Invoke(fastSrv, null);
+                    HttpWebRequest fastSameReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:27779/phrases?page=pfast&h=" + Uri.EscapeDataString(hashA) + "&pure=0&ann=1");
+                    fastSameReq.Timeout = 3000;
+                    using (HttpWebResponse fastSameResp = (HttpWebResponse)fastSameReq.GetResponse())
+                    {
+                        Check(fastSameResp.StatusCode == HttpStatusCode.NoContent, "1.5s conditional hash poll short-circuits with 204 No Content when preset is unchanged");
+                    }
+                    Check((int)fastPureProp.GetValue(fastSrv, null) == 0 && (int)fastAnnProp.GetValue(fastSrv, null) == 1,
+                        "204 conditional hash poll simultaneously updates live pureMode and announce switch telemetry");
+
+                    // Simulate user clicking another preset slot (hash changes from hashA -> hashB)
+                    useSecondPreset = true;
+                    HttpWebRequest fastChangedReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:27779/phrases?page=pfast&h=" + Uri.EscapeDataString(hashA) + "&pure=0&ann=1");
+                    fastChangedReq.Timeout = 3000;
+                    using (HttpWebResponse fastChangedResp = (HttpWebResponse)fastChangedReq.GetResponse())
+                    using (StreamReader sr = new StreamReader(fastChangedResp.GetResponseStream()))
+                    {
+                        string switchedBody = sr.ReadToEnd();
+                        Check(fastChangedResp.StatusCode == HttpStatusCode.OK && switchedBody.Contains("\"0\":\"b1\""),
+                            "conditional hash poll immediately breaks through with 200 OK and new preset payload as soon as user switches preset");
+                    }
+                }
+                finally
+                {
+                    fastStop.Invoke(fastSrv, null);
+                }
+            }
+        }
 
         Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : (failures + " TEST(S) FAILED"));
         return failures == 0 ? 0 : 1;

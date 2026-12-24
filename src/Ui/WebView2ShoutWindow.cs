@@ -1370,7 +1370,9 @@ namespace WeGameShoutTool.Ui
                     summary = controller.CacheProbe.Summary ?? string.Empty,
                     detail = controller.CacheProbe.Detail ?? string.Empty,
                     patchVersion = controller.CacheProbe.PatchVersion ?? string.Empty,
-                    isChecking = controller.CacheProbe.IsChecking
+                    isChecking = controller.CacheProbe.IsChecking,
+                    hotUpdateDetected = controller.CacheProbe.HotUpdateDetected,
+                    forceCompatible = controller.CacheProbe.ForceCompatible
                 },
                 hasConfirmed = controller.HasConfirmedContent,
                 draftDirty = controller.DraftDirty,

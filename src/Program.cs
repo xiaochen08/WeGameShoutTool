@@ -707,19 +707,20 @@ namespace WeGameShoutTool
                         return;
                     }
 
-                    int reqNo = Interlocked.Increment(ref phraseRequestCount);
                     string reqPageId = SanitizeForLog(query["page"] ?? "legacy", 48);
                     string reqOrigin = SanitizeForLog(originHeader ?? "无Origin", 100);
                     if (protectionPaused)
                     {
-                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 被拒 (423 Locked)：当前已暂停自动恢复，未向页面下发方案 | page=" + reqPageId + " | Origin=" + reqOrigin);
+                        int pausedReqNo = Interlocked.Increment(ref phraseRequestCount);
+                        LogDiagnostic("[拦截] 拉取 #" + pausedReqNo + " 被拒 (423 Locked)：当前已暂停自动恢复，未向页面下发方案 | page=" + reqPageId + " | Origin=" + reqOrigin);
                         WriteResponse(stream, "423 Locked", "protection paused", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
                     string fenceBlockReason;
                     if (IsPersistentSyncFenceBlocked(out fenceBlockReason))
                     {
-                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 被拒 (409 Conflict)：" + fenceBlockReason + " | page=" + reqPageId);
+                        int blockedReqNo = Interlocked.Increment(ref phraseRequestCount);
+                        LogDiagnostic("[拦截] 拉取 #" + blockedReqNo + " 被拒 (409 Conflict)：" + fenceBlockReason + " | page=" + reqPageId);
                         WriteResponse(stream, "409 Conflict", fenceBlockReason, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
@@ -727,10 +728,32 @@ namespace WeGameShoutTool
                     SyncPayload payload = payloadProvider == null ? null : payloadProvider();
                     if (payload == null || string.IsNullOrWhiteSpace(payload.Json))
                     {
-                        LogDiagnostic("[拦截] 拉取 #" + reqNo + " 返回 503：尚未确认受保护方案（请先点击①保存并同步） | page=" + reqPageId + " | Origin=" + reqOrigin);
+                        int emptyReqNo = Interlocked.Increment(ref phraseRequestCount);
+                        LogDiagnostic("[拦截] 拉取 #" + emptyReqNo + " 返回 503：尚未确认受保护方案（请先点击①保存并同步） | page=" + reqPageId + " | Origin=" + reqOrigin);
                         WriteResponse(stream, "503 Service Unavailable", "phrases not configured", "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
                         return;
                     }
+
+                    string clientKnownHash = query["h"];
+                    if (!string.IsNullOrWhiteSpace(clientKnownHash)
+                        && payload.Snapshot != null
+                        && !string.IsNullOrWhiteSpace(payload.Snapshot.ContentHash)
+                        && string.Equals(clientKnownHash.Trim(), payload.Snapshot.ContentHash, StringComparison.OrdinalIgnoreCase)
+                        && syncCoordinator.Active == null)
+                    {
+                        lock (stateLock)
+                        {
+                            activePageId = reqPageId;
+                            lastPageHeartbeatUtc = DateTime.UtcNow;
+                            lastPageId = reqPageId;
+                            lastPageSessionId = serverSessionId;
+                        }
+                        UpdateLocalSwitchDiagnostics(query);
+                        WriteResponse(stream, "204 No Content", string.Empty, "text/plain; charset=utf-8", allowedOrigin, allowedHeaders);
+                        return;
+                    }
+
+                    int reqNo = Interlocked.Increment(ref phraseRequestCount);
                     string pageId = reqPageId;
                     if (payload.Snapshot == null)
                     {

@@ -838,6 +838,7 @@ namespace WeGameShoutTool
     {
         public bool Completed { get; internal set; }
         public bool CompatibilityKnown { get; internal set; }
+        public bool ForceCompatible { get; internal set; }
         public bool CandidateFound { get; internal set; }
         public bool PatchPresent { get; internal set; }
         public string Message { get; internal set; }

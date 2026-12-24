@@ -3198,7 +3198,7 @@
       </div>
       <span class="brand-name">WAGAME 喊话</span>
       <button class="brand-author" id="navAuthorPill" type="button" title="打开 B 站作者主页（bia哩bia哩）">bia哩bia哩</button>
-      <span class="brand-ver" id="verTag">V6.39</span>
+      <span class="brand-ver" id="verTag">V6.40</span>
     </div>
 
     <nav class="nav-center" id="navCenter" aria-label="主导航">
@@ -3614,7 +3614,7 @@
       <span>B 站原创制作</span>
     </div>
     <h2 class="creator-title" id="creatorModalTitle">由 B 站用户 <span class="creator-id">bia哩bia哩</span> 制作</h2>
-    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.39</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
+    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.40</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
     <div class="creator-actions">
       <button class="creator-bili-btn" id="creatorOpenBiliBtn" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3636,7 +3636,7 @@
   <div class="creator-card" style="width:min(420px, calc(100vw - 36px));text-align:left;align-items:stretch;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
       <span class="creator-badge" style="margin-bottom:0;background:var(--blue-soft);border-color:var(--blue-ring);color:var(--blue);">发现新版本</span>
-      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.39 → V6.40</span>
+      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.40 → V6.41</span>
     </div>
     <h2 class="creator-title" id="updateModalTitle" style="font-size:17px;">有新版本可用</h2>
     <pre id="updateNotes" style="margin:10px 0 14px;padding:10px 12px;max-height:160px;overflow:auto;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--divider);font-family:inherit;font-size:12px;line-height:1.55;color:var(--text-2);white-space:pre-wrap;word-break:break-word;"></pre>
@@ -3954,6 +3954,14 @@
       };
     }
     const cp = s.cacheProbe || {};
+    if (cp.hotUpdateDetected && !s.isPatchReady) {
+      return {
+        tone: "warning",
+        text: "检测到腾讯后台热更新了辅助设置网页缓存（原补丁被新页面覆盖），点击右侧即可一键强行重注恢复。",
+        btnText: "立即强行重注",
+        onClick: () => send({ type: "installOverride" })
+      };
+    }
     if (s.hasConfirmed && !s.isPatchReady && (cp.state === "LegacyOnly" || cp.state === "NoCacheYet")) {
       return {
         tone: "accent",
@@ -3963,13 +3971,13 @@
     if (s.isPatchReady && !tm.pageConnected && s.hasConfirmed) {
       return {
         tone: "accent",
-        text: "补丁已应用成功！打开一次 WeGame 辅助设置即可激活同步。注意：WeGame 内可能不显示或显示不正确，请不要看 WeGame，直接进游戏内确认。"
+        text: "补丁已应用成功！打开一次 WeGame 辅助设置即可激活同步并实时显示 10 条自定义词（若遇页面缓存延迟仍以进游戏确认为准）。"
       };
     }
     if (s.isPatchReady && s.hasConfirmed && tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
       return {
         tone: "success",
-        text: "软件已应用成功！重要提醒：WeGame 页面内可能不显示或显示不正确（属正常现象），请不要看 WeGame，直接进游戏内确认即可。"
+        text: "软件已应用成功！现已强行接管 WeGame 页面实时显示自定义词，切换 5 档预设约 1.5 秒热同步（若遇缓存延迟仍以进游戏确认为准）。"
       };
     }
     return null;
@@ -4023,6 +4031,8 @@
       cueMode = "is-danger"; cueText = "下一步：点第 2 步「以管理员重开」";
     } else if (s.patchBusy) {
       cueMode = "is-next"; cueText = "正在执行第 2 步安装补丁…";
+    } else if (!patchReady && cp.hotUpdateDetected) {
+      cueMode = "is-warn"; cueText = "检测到腾讯网页热更 · 点第 2 步「强行重注」";
     } else if (!patchReady && needCacheFirst) {
       cueMode = "is-warn"; cueText = "下一步：先开 WeGame 辅助页，再点第 2 步";
     } else if (!patchReady) {
@@ -4036,7 +4046,7 @@
     } else if (tm.serverTone === "danger") {
       cueMode = "is-danger"; cueText = "同步异常，请点第 3 步查看诊断";
     } else if (tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
-      cueMode = "is-done"; cueText = "应用成功 · 勿看 WeGame 显示，直接进游戏确认";
+      cueMode = "is-done"; cueText = "应用成功 · 页面已实时接管 · 切预设秒级同步";
     } else {
       cueMode = "is-next"; cueText = "下一步：打开 WeGame 辅助页完成第 3 步";
     }
@@ -4067,7 +4077,9 @@
     } else if (s.patchBusy) {
       s2Mode = "next"; s2Tag = "进行中"; s2Val = (s.progressText || "正在安装…"); s2Meta = "进度 " + s.progressValue + "%，请稍候"; s2Btn = "安装中…"; s2Style = "pill-primary"; s2Dis = true;
     } else if (patchReady) {
-      s2Mode = "done"; s2Tag = "已完成"; s2Val = "补丁已安装"; s2Meta = "WeGame " + wgVerShort + (wg.isRunning ? " · 运行中" : " · 未运行"); s2Btn = "重新安装"; s2Style = "pill-neutral";
+      s2Mode = "done"; s2Tag = s.compatCode === 2 ? "强行兼容" : "已完成"; s2Val = s.compatCode === 2 ? "强行兼容已装" : "补丁已安装"; s2Meta = "WeGame " + wgVerShort + (wg.isRunning ? " · 运行中" : " · 未运行"); s2Btn = "重新安装"; s2Style = "pill-neutral";
+    } else if (cp.hotUpdateDetected && !needStep1) {
+      s2Mode = "warn"; s2Tag = "检测到热更"; s2Val = "网页已热更"; s2Meta = "新缓存已识别 · 点下方一键重注"; s2Btn = "强行重注"; s2Style = "pill-primary"; s2Tip = "腾讯热更新覆盖了缓存，点击重新注入强力覆盖补丁";
     } else if (needCacheFirst) {
       s2Mode = needStep1 ? "idle" : "warn"; s2Tag = needStep1 ? "待前置" : "需先做"; s2Val = "缺新版缓存"; s2Meta = "先在 WeGame 打开一次辅助设置"; s2Btn = "检测缓存"; s2Style = needStep1 ? "pill-neutral" : "pill-warn"; s2Tip = "打开 WeGame 辅助设置后点此重新检测";
     } else if (!needStep1) {
@@ -4091,7 +4103,7 @@
     } else if (tm.serverTone === "danger") {
       s3Mode = "danger"; s3Tag = "异常"; s3Val = compactCover(tm.serverText); s3Meta = "点击查看失败原因"; s3Btn = "查看诊断"; s3Style = "pill-danger";
     } else if (tm.pageConnected && tm.serverTone === "success" && s.pendingChanges === 0) {
-      s3Mode = "done"; s3Tag = "已就绪"; s3Val = compactCover(tm.serverText); s3Meta = "勿看 WeGame 显示 · 进游戏确认"; s3Btn = "再次复检"; s3Style = "pill-neutral";
+      s3Mode = "done"; s3Tag = "已就绪"; s3Val = compactCover(tm.serverText); s3Meta = "页面实时接管 · 切预设秒同步"; s3Btn = "再次复检"; s3Style = "pill-neutral";
     } else if (tm.pageConnected) {
       s3Mode = readyForStep3 ? "next" : "idle"; s3Tag = readyForStep3 ? "核对中" : "已连接"; s3Val = s.hasConfirmed ? "同步核对中" : "等待第 1 步"; s3Meta = "WeGame 页面已连接"; s3Btn = "立即复检"; s3Style = readyForStep3 ? "pill-primary" : "pill-neutral";
     } else if (readyForStep3) {
@@ -5149,9 +5161,9 @@
     switch (msg.type) {
       case "init":
         state.initialized = true;
-        $("verTag").textContent = "V" + (msg.version || "6.39");
-        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.39") + " · 就绪";
-        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.39");
+        $("verTag").textContent = "V" + (msg.version || "6.40");
+        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.40") + " · 就绪";
+        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.40");
         if (msg.upgradeNotice) {
           setTimeout(() => showToast(msg.upgradeNotice, "success", 4200), 500);
         }
@@ -5993,7 +6005,7 @@
       ]
     });
     state.logs = [
-      { time: "19:58:01", level: "信息", message: "工具启动：V6.39（WebView2 硬件加速渲染）", tone: "neutral" },
+      { time: "19:58:01", level: "信息", message: "工具启动：V6.40（WebView2 硬件加速渲染）", tone: "neutral" },
       { time: "19:58:02", level: "检测", message: "检测到 WeGame 6.8.0.12155，助手 5.15.1.1018，版本校验通过。", tone: "neutral" },
       { time: "19:58:05", level: "同步", message: "WeGame 已读取本地喊话接口，累计请求 12 次。", tone: "accent" },
       { time: "19:58:12", level: "成功", message: "WeGame 已确认保存当前喊话，强力覆盖生效（纯净模式：关闭，一键喊话：开启）。", tone: "success" }

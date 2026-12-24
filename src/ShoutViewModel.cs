@@ -37,7 +37,8 @@ namespace WeGameShoutTool
             bool patchApplied)
         {
             WeGameStatus status = weGameStatus ?? new WeGameStatus();
-            bool installVerified = compatibilityCode == 1 && !string.IsNullOrWhiteSpace(status.ExecutablePath);
+            bool isCompatible = compatibilityCode == 1 || compatibilityCode == 2;
+            bool installVerified = isCompatible && !string.IsNullOrWhiteSpace(status.ExecutablePath);
             string instruction = WorkflowGuide.GetInstruction(
                 status.IsRunning,
                 hasSeenWeGameRunning,
@@ -67,7 +68,7 @@ namespace WeGameShoutTool
 
             bool readyToApply = !patchBusy
                 && runningAsAdministrator
-                && compatibilityCode == 1
+                && isCompatible
                 && (hasSeenWeGameRunning || installVerified)
                 && hasCurrentJson
                 && hasConfirmedContent
@@ -134,6 +135,10 @@ namespace WeGameShoutTool
             if (compatibilityCode == 1)
             {
                 return new StatusBadgePresentation("校验：通过", SemanticTone.Success);
+            }
+            if (compatibilityCode == 2)
+            {
+                return new StatusBadgePresentation("校验：强行兼容", SemanticTone.Success, "检测到新版客户端，页面语义锚点匹配成功，已自动启用特征强行兼容");
             }
             if (compatibilityCode < 0)
             {

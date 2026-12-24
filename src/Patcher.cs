@@ -69,12 +69,12 @@ namespace WeGameShoutTool
 
         private static string BuildV675StrongMount()
         {
-            return "je(()=>{const s=async()=>{const g=globalThis,p=g.__wgstP||(g.__wgstP=(Math.random()+\"\").slice(2)),C={cache:\"no-store\"};let M,t=\"query\",z=0;const R=(n,u)=>{if(!M?.resultUrl)return;const P=typeof r==\"object\"&&r?.value!==void 0?+(r.value==1):\"\",A=typeof o==\"object\"?o?.value?.announce:void 0,N=A===void 0||A===100?\"\":+((A?.user??A)==1);fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+(P!==\"\"?\"&pure=\"+P:\"\")+(N!==\"\"?\"&ann=\"+N:\"\"),C).catch(()=>{})},start=Date.now(),tm=setTimeout(()=>{z=1;R(-4,1)}," + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + ");try{const a=await fetch(\"" + Endpoint + "?page=\"+p,C);if(a.status===423||a.status===409)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";const au=await WgAuth();if(z)return R(-4);if(au===null)throw t;t=\"read\";const b=await fs();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const q=b.shout_message?JSON.parse(On.decode(b.shout_message)):{};q.title===\"自定义\"&&delete q.title;const k=Object.keys(w).slice(0,10),eq=d=>k.every(i=>String(d[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-start>=" + PageOperationTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture) + "){z=1;return R(-4,1)}if(eq(q)){t=\"compare\";R(-2);return}const pl={...q,...w,title:q.title||w.title,key:q.key||w.key};t=\"save\";const res=await In(pl);let n=res?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await fs();if(!d||d.result?.error_code)throw t;d=d.shout_message?JSON.parse(On.decode(d.shout_message)):d;if(eq(d)){t=\"verified\";typeof m==\"function\"&&await m().catch(()=>{})}else n=-3}R(n)}catch(e){R(-1)}finally{clearTimeout(tm)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s," + PagePollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture) + ")," + V675MountTail;
+            return "je(()=>{const s=async()=>{const g=globalThis;if(g._wB)return;g._wB=1;const p=g._wP||=Math.random(),C={cache:\"no-store\"},A=typeof o==\"object\"?o?.value?.announce:null,Q=(typeof r==\"object\"&&r?.value!=null?\"&pure=\"+ +(r.value==1):\"\")+(A!=null&&A!=100?\"&ann=\"+ +((A.user??A)==1):\"\");let M,t=\"query\",z=0;const R=(n,u)=>M?.resultUrl&&fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+Q,C).catch(()=>{}),T=Date.now(),I=setTimeout(()=>{z=1;R(-4,1)},15e3);try{const a=await fetch(\"" + Endpoint + "?page=\"+p+(g._wH&&T-g._wT<2e4?\"&h=\"+g._wH:\"\")+Q,C);if(a.status===204||a.status==409||a.status==423)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";if(!await WgAuth()||z)return z?R(-4):R(-1);t=\"read\";const b=await fs();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const D=b=>b.shout_message?JSON.parse(On.decode(b.shout_message)):{},S=v=>(\"\"+(v??\"\")).trim(),q=D(b);q.title===\"自定义\"&&delete q.title;const eq=d=>[...\"0123456789\"].every(i=>S(d[i])==S(w[i]));if(Date.now()-T>=15e3){z=1;return R(-4,1)}if(eq(q)){g._wH=M.contentHash;g._wT=Date.now();t=\"compare\";R(-2);return}const pl={...q,...w,title:q.title||w.title,key:q.key||w.key};t=\"save\";const res=await In(pl);let n=res?.result?.error_code??-1;if(n===0){t=\"readback\";const d=await fs();if(!d||d.result?.error_code)throw t;if(eq(D(d))){g._wH=M.contentHash;g._wT=Date.now();t=\"verified\";typeof m==\"function\"&&await m().catch(()=>{})}else n=-3}R(n)}catch(e){R(-1)}finally{g._wB=0;clearTimeout(I)}};clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,1500)," + V675MountTail;
         }
 
         private static string BuildDynamicWgAuth(string tgpVar)
         {
-            return "const WgAuth=()=>new Promise(a=>" + tgpVar + ".get({app:\"0\",cmd:\"m_get_client_info\",timeout:5e3,success(e){const d=e?.data,s=(k,v)=>WgCk.set(k,v,{path:\"/\",domain:document.domain});if(!d?.uin)return a(null);s(\"puin\",d.uin),s(\"pkey\",d.pkey),s(\"paid\",d.zone),s(\"tgp_id\",d.tgp_id),s(\"tgp_ticket\",d.tgp_ticket),a(d)},fail:()=>a(null)}));";
+            return "const WgAuth=()=>new Promise(a=>" + tgpVar + ".get({app:\"0\",cmd:\"m_get_client_info\",success(e){const d=e?.data,s=(k,v)=>WgCk.set(k,v,{path:\"/\",domain:document.domain});if(!d?.uin)return a(null);s(\"puin\",d.uin),s(\"pkey\",d.pkey),s(\"paid\",d.zone),s(\"tgp_id\",d.tgp_id),s(\"tgp_ticket\",d.tgp_ticket),a(d)},fail(){a(null)}}));";
         }
 
         private static string BuildDynamicSplitStrongMount(
@@ -87,7 +87,7 @@ namespace WeGameShoutTool
             string settingDataVar,
             string executeCurAnnounceVar)
         {
-            return onMountFn + "(()=>{const s=async()=>{const g=globalThis,p=g.__wgstP||(g.__wgstP=(Math.random()+\"\").slice(2)),C={cache:\"no-store\"};let M,t=\"query\",z=0;const R=(n,u)=>{if(!M?.resultUrl)return;const P=typeof " + pureModeVar + "==\"object\"&&" + pureModeVar + "?.value!==void 0?+(" + pureModeVar + ".value==1):\"\",A=typeof " + settingDataVar + "==\"object\"?" + settingDataVar + "?.value?.announce:void 0,N=A===void 0||A===100?\"\":+((A?.user??A)==1);fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+(P!==\"\"?\"&pure=\"+P:\"\")+(N!==\"\"?\"&ann=\"+N:\"\"),C).catch(()=>{})},T=Date.now(),I=setTimeout(()=>{z=1;R(-4,1)},15e3);try{const a=await fetch(\"" + Endpoint + "?page=\"+p,C);if(a.status===423||a.status===409)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";if(await WgAuth()===null||z)return z?R(-4):R(-1);t=\"read\";const b=await " + getFn + "();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const q=b.shout_message?JSON.parse(" + codecVar + ".decode(b.shout_message)):{};q.title===\"自定义\"&&delete q.title;const k=Object.keys(w).slice(0,10),E=d=>k.every(i=>String(d[i]??\"\").trim()==String(w[i]??\"\").trim());if(Date.now()-T>=15e3){z=1;return R(-4,1)}if(E(q)){t=\"compare\";R(-2);return}t=\"save\";let n=(await " + saveFn + "({...q,...w,title:q.title||w.title,key:q.key||w.key}))?.result?.error_code??-1;if(n===0){t=\"readback\";let d=await " + getFn + "();if(!d||d.result?.error_code)throw t;d=d.shout_message?JSON.parse(" + codecVar + ".decode(d.shout_message)):d;E(d)?(t=\"verified\",typeof " + executeCurAnnounceVar + "==\"function\"&&await " + executeCurAnnounceVar + "().catch(()=>{})):n=-3}R(n)}catch(e){R(-1)}finally{clearTimeout(I)}};globalThis.__wgst&&clearInterval(globalThis.__wgst),s(),globalThis.__wgst=setInterval(s,1e4)," + mountTail;
+            return onMountFn + "(()=>{const g=globalThis,s=async()=>{if(g._wB)return;g._wB=1;const p=g._wP||=Math.random(),C={cache:\"no-store\"},A=" + settingDataVar + "?.value?.announce,Q=(" + pureModeVar + "?.value!=null?\"&pure=\"+ +(" + pureModeVar + ".value==1):\"\")+(A!=null&&A!=100?\"&ann=\"+ +((A.user??A)==1):\"\");let M,t=\"query\",z=0;const R=(n,u)=>M?.resultUrl&&fetch(M.resultUrl+n+\"&stage=\"+t+(u?\"&timeout=1\":\"\")+Q,C).catch(()=>{}),T=Date.now(),I=setTimeout(()=>{z=1;R(-4,1)},15e3);try{const a=await fetch(\"" + Endpoint + "?page=\"+p+(g._wH&&T-g._wT<2e4?\"&h=\"+g._wH:\"\")+Q,C);if(a.status===204||a.status==409||a.status==423)return;if(!a.ok)throw a.status;const w=await a.json();M=w.__wgst||{};delete w.__wgst;if(z)return R(-4);t=\"login\";if(!await WgAuth()||z)return z?R(-4):R(-1);t=\"read\";const b=await " + getFn + "();if(z)return R(-4);const c=b?.result?.error_code;if(!b||c&&c!==8000004)throw t;t=\"decode\";const D=b=>b.shout_message?JSON.parse(" + codecVar + ".decode(b.shout_message)):{},S=v=>(\"\"+(v??\"\")).trim(),q=D(b);q.title===\"自定义\"&&delete q.title;const E=d=>[...\"0123456789\"].every(i=>S(d[i])==S(w[i]));if(Date.now()-T>=15e3){z=1;return R(-4,1)}if(E(q)){g._wH=M.contentHash,g._wT=Date.now(),t=\"compare\",R(-2);return}t=\"save\";let n=(await " + saveFn + "({...q,...w,title:q.title||w.title,key:q.key||w.key}))?.result?.error_code??-1;if(n===0){t=\"readback\";const d=await " + getFn + "();if(!d||d.result?.error_code)throw t;E(D(d))?(g._wH=M.contentHash,g._wT=Date.now(),t=\"verified\",await " + executeCurAnnounceVar + "().catch(()=>{})):n=-3}R(n)}catch(e){R(-1)}finally{g._wB=0;clearTimeout(I)}};g.__wgst&&clearInterval(g.__wgst),s(),g.__wgst=setInterval(s,1500)," + mountTail;
         }
 
         private static string BuildStrongMount(string mount)
@@ -161,6 +161,12 @@ namespace WeGameShoutTool
                 if (v675Result.Contains("if(b===Be){") && !v675Result.Contains("if(!1&&b===Be){"))
                 {
                     v675Result = ReplaceExactlyOnce(v675Result, "if(b===Be){", "if(!1&&b===Be){", "新版自定义方案保留");
+                }
+                const string v675OldInitList = "ee=()=>{const b=[...a.value];x.value=b,F.value=x.value.findIndex(L=>L.title===d.value.title)}";
+                const string v675NewInitList = "ee=()=>{const b=[...a.value,{title:Be,list:d.value.contents}];x.value=b,F.value=b.length-1}";
+                if (v675Result.Contains(v675OldInitList))
+                {
+                    v675Result = ReplaceExactlyOnce(v675Result, v675OldInitList, v675NewInitList, "新版页面列表视图接管");
                 }
                 if (!v675Result.Contains(V675NewSave))
                 {
@@ -578,11 +584,9 @@ namespace WeGameShoutTool
                 result.WeGame = detected;
                 int compatibility = ToolCompatibility.Evaluate(detected);
                 result.CompatibilityKnown = compatibility == 1;
-                if (compatibility != 1)
+                if (compatibility == 0)
                 {
-                    result.Message = compatibility < 0
-                        ? ToolCompatibility.BuildAlertMessage(detected)
-                        : "无法确认 WeGame 或 WeGame 助手版本，已停止修改。";
+                    result.Message = "无法确认 WeGame 或 WeGame 助手版本，已停止修改。";
                     return result;
                 }
 
@@ -599,6 +603,13 @@ namespace WeGameShoutTool
                 result.CandidateCount = candidates.Count;
                 if (candidates.Count == 0)
                 {
+                    if (compatibility < 0)
+                    {
+                        result.Message = scan.SettingPageCount == 0
+                            ? ("检测到新版客户端（WeGame " + detected.Version + "），请先在 WeGame 打开一次「英雄联盟 → 辅助设置 → 其他辅助」生成缓存，工具将自动尝试特征强行兼容。")
+                            : ToolCompatibility.BuildAlertMessage(detected);
+                        return result;
+                    }
                     result.Message = requireSplitV675 && scan.LegacySingleBundlePageCount > 0 && scan.SplitV675PageCount == 0
                         ? BuildLegacyOnlyCacheOnModernWeGameReport(detected.Version, scan)
                         : BuildNoCompatibleCacheReport(scan);
@@ -619,6 +630,11 @@ namespace WeGameShoutTool
                 }
 
                 CacheCandidate selected = candidates[selectedIndex];
+                if (compatibility < 0)
+                {
+                    result.CompatibilityKnown = true;
+                    result.ForceCompatible = true;
+                }
                 result.Completed = true;
                 result.CandidateFound = true;
                 result.CandidatePath = selected.Path;
@@ -626,9 +642,13 @@ namespace WeGameShoutTool
                 result.PatchPresent = IsFullyPatched(selected.Source);
                 result.PatchVersion = result.PatchPresent ? "协议V4" : "缺失";
                 result.PageResourceId = ComputeSourceSha256(selected.Source);
-                result.Message = result.PatchPresent
-                    ? "已找到当前喊话设置页，补丁特征完整。"
-                    : "已找到当前喊话设置页，但未发现兼容补丁。";
+                result.Message = result.ForceCompatible
+                    ? (result.PatchPresent
+                        ? "已启用特征强行兼容：当前喊话设置页补丁特征完整。"
+                        : "已启用特征强行兼容：已识别新版喊话设置页，可直接安装补丁。")
+                    : (result.PatchPresent
+                        ? "已找到当前喊话设置页，补丁特征完整。"
+                        : "已找到当前喊话设置页，但未发现兼容补丁。");
                 if (report != null)
                 {
                     report("只读检查完成：当前缓存=" + selected.Path + "，补丁=" + result.PatchVersion + "。 ");
@@ -658,6 +678,7 @@ namespace WeGameShoutTool
 
         private static string ApplyToCurrentWeGameCore(string verifiedWeGameExecutablePath, Action<string> report, Action<int, string> progress)
         {
+            if (report == null) report = delegate { };
             ReportProgress(progress, 5, "检查 WeGame 运行状态");
             if (Process.GetProcessesByName("wegame").Length > 0)
             {
@@ -688,7 +709,15 @@ namespace WeGameShoutTool
                 report("WeGame版本：" + detected.Version + "，位置：" + (detected.ExecutablePath ?? "未找到"));
                 report("WeGame助手版本：" + detected.AssistantVersion + "，位置：" + (detected.AssistantExecutablePath ?? "未找到"));
             }
-            ToolCompatibility.EnsureSupported(detected);
+            int staticCompatibility = ToolCompatibility.Evaluate(detected);
+            if (staticCompatibility == 0)
+            {
+                ToolCompatibility.EnsureSupported(detected);
+            }
+            else if (staticCompatibility < 0 && report != null)
+            {
+                report("检测到未登记的新版客户端（WeGame " + detected.Version + " / 助手 " + detected.AssistantVersion + "），正在执行语义特征强行兼容校验…");
+            }
 
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string weGameRoot = Path.Combine(appData, "Tencent", "WeGame");
@@ -717,10 +746,18 @@ namespace WeGameShoutTool
             }
             if (candidates.Count == 0)
             {
+                if (staticCompatibility < 0 && scan.SettingPageCount > 0)
+                {
+                    throw new InvalidOperationException(ToolCompatibility.BuildAlertMessage(detected));
+                }
                 string diagnosis = requireSplitV675 && scan.LegacySingleBundlePageCount > 0 && scan.SplitV675PageCount == 0
                     ? BuildLegacyOnlyCacheOnModernWeGameReport(detected.Version, scan)
                     : BuildNoCompatibleCacheReport(scan);
                 throw new CompatibilityDiagnosisException(diagnosis);
+            }
+            if (staticCompatibility < 0 && report != null)
+            {
+                report("语义特征强行兼容校验通过：已锁定兼容页面候选，允许安全注入缓存补丁。");
             }
 
             DateTime relevantNewestWrite = requireSplitV675
@@ -918,6 +955,11 @@ namespace WeGameShoutTool
                         lock (aggLock) { scan.LockedFileCount++; }
                         return;
                     }
+                    catch (UnauthorizedAccessException)
+                    {
+                        lock (aggLock) { scan.LockedFileCount++; }
+                        return;
+                    }
 
                     long len = info.Length;
                     DateTime mtime = info.LastWriteTimeUtc;
@@ -990,6 +1032,20 @@ namespace WeGameShoutTool
 
                     if (!entry.IsReadableGzip) return;
 
+                    string resolvedSource = null;
+                    if (entry.IsSettingPage && entry.HasSaveInterface)
+                    {
+                        try
+                        {
+                            resolvedSource = entry.Source ?? ReadGzipText(file);
+                        }
+                        catch
+                        {
+                            lock (aggLock) { scan.LockedFileCount++; }
+                            return;
+                        }
+                    }
+
                     lock (aggLock)
                     {
                         scan.ReadableGzipFileCount++;
@@ -1008,22 +1064,28 @@ namespace WeGameShoutTool
                             if (mtime > scan.NewestSettingPageFileWriteTime) scan.NewestSettingPageFileWriteTime = mtime;
                         }
                         if (entry.HasSaveInterface) scan.SaveInterfaceCount++;
-                        if (entry.IsSettingPage && entry.HasSaveInterface)
+                        if (entry.IsSettingPage && entry.HasSaveInterface && resolvedSource != null)
                         {
                             result.Add(new CacheCandidate
                             {
                                 Path = file,
                                 CacheDirectory = data,
                                 IsSplitV675 = entry.IsSplitV675,
-                                Source = entry.Source ?? ReadGzipText(file),
+                                Source = resolvedSource,
                                 FileWriteTime = mtime
                             });
-                            report("发现兼容缓存：" + file);
                         }
                     }
                 });
 
             result.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
+            if (report != null)
+            {
+                for (int i = 0; i < result.Count; i++)
+                {
+                    report("发现兼容缓存：" + result[i].Path);
+                }
+            }
             return result;
         }
 
@@ -1227,6 +1289,7 @@ namespace WeGameShoutTool
 
         private static string BuildExactLengthGzip(string source, long targetLength, string sevenZip, string runDirectory, Action<string> report)
         {
+            if (report == null) report = delegate { };
             string baseSource = Regex.Replace(source, "(?:\\r?\\n)?/\\*CACHEPAD:.*?\\*/\\s*$", string.Empty, RegexOptions.Singleline);
             string[] entropySalts = new string[] { "wegame-shout-tool", "wegame-shout-tool-b" };
             string entropy = entropySalts[0];
@@ -1581,6 +1644,25 @@ namespace WeGameShoutTool
                 string expectedResetGuard = "if(!1&&" + resetGuardMatch.Groups["tVar"].Value + "===" + customTitle + "){";
                 othersChunk = othersChunk.Substring(0, resetGuardMatch.Index) + expectedResetGuard + othersChunk.Substring(resetGuardMatch.Index + resetGuardMatch.Length);
 
+                // Force-takeover WeGame reactive announceList view so all 10 custom phrases render live inside <WgSelect>
+                Match initListMatch = RequireSingleRegexMatch(
+                    othersChunk,
+                    @"(?<initFn>[\w$]+)=\(\)=>\{const (?<arr>[\w$]+)=\[\.\.\.(?<orig>[\w$]+)\.value(?:,\{title:" + Regex.Escape(customTitle) + @",list:(?<cur2>[\w$]+)\.value\.contents\})?\];(?<aList>[\w$]+)\.value=\k<arr>,(?<pIdx>[\w$]+)\.value=(?:\k<aList>\.value\.findIndex\([\w$]+=>[\w$]+\.title===(?<cur1>[\w$]+)\.value\.title\)|\k<arr>\.length-1)\}",
+                    out matches);
+                if (initListMatch != null)
+                {
+                    string initFn = initListMatch.Groups["initFn"].Value;
+                    string arrVar = initListMatch.Groups["arr"].Value;
+                    string origVar = initListMatch.Groups["orig"].Value;
+                    string aListVar = initListMatch.Groups["aList"].Value;
+                    string pIdxVar = initListMatch.Groups["pIdx"].Value;
+                    string curSetVar = initListMatch.Groups["cur1"].Success
+                        ? initListMatch.Groups["cur1"].Value
+                        : initListMatch.Groups["cur2"].Value;
+                    string expectedInitList = initFn + "=()=>{const " + arrVar + "=[..." + origVar + ".value,{title:" + customTitle + ",list:" + curSetVar + ".value.contents}];" + aListVar + ".value=" + arrVar + "," + pIdxVar + ".value=" + arrVar + ".length-1}";
+                    othersChunk = othersChunk.Substring(0, initListMatch.Index) + expectedInitList + othersChunk.Substring(initListMatch.Index + initListMatch.Length);
+                }
+
                 Match toastMatch = RequireSingleRegexMatch(
                     othersChunk,
                     @"(?<toast>[\w$]+)\.info\(\{description:""确认恢复默认喊话吗？""",
@@ -1590,7 +1672,7 @@ namespace WeGameShoutTool
 
                 Match saveHandlerMatch = RequireSingleRegexMatch(
                     othersChunk,
-                    @"(?<sh>[\w$]+)=(?:async)?\(\)=>\{const (?<acc>[\w$]+)=\{\},(?<pl>[\w$]+)=\{title:(?<cur>[\w$]+)\.value\.title,key:\k<cur>\.value\.key,\.\.\.\k<cur>\.value\.contents\.reduce\(\((?<r1>[\w$]+),(?<r2>[\w$]+),(?<r3>[\w$]+)\)=>\(\{\.\.\.\k<r1>,\[\k<r3>\]:\k<r2>\}\),\k<acc>\)\};(?:" + Regex.Escape(saveFn) + @"\(\k<pl>\)|try\{await WgAuth\(\);const V=await " + Regex.Escape(saveFn) + @"\(\k<pl>\)[\s\S]*?description:""保存失败""\}\)\})\}",
+                    @"(?<sh>[\w$]+)=(?:async)?\(\)=>\{const (?<acc>[\w$]+)=\{\},(?<pl>[\w$]+)=\{title:(?<cur>[\w$]+)\.value\.title,key:\k<cur>\.value\.key,\.\.\.\k<cur>\.value\.contents\.reduce\(\((?<r1>[\w$]+),(?<r2>[\w$]+),(?<r3>[\w$]+)\)=>\(\{\.\.\.\k<r1>,\[\k<r3>\]:\k<r2>\}\),\k<acc>\)\};(?:" + Regex.Escape(saveFn) + @"\(\k<pl>\)|(?:let m=""ERR"";)?try\{await WgAuth\(\);const V=await " + Regex.Escape(saveFn) + @"\(\k<pl>\)[\s\S]*?" + Regex.Escape(toastVar) + @"\.info\(\{description:(?:m|""保存失败"")\}\)\}?)\}",
                     out matches);
                 if (saveHandlerMatch == null) return false;
                 string sh = saveHandlerMatch.Groups["sh"].Value;
@@ -1600,7 +1682,7 @@ namespace WeGameShoutTool
                 string r1 = saveHandlerMatch.Groups["r1"].Value;
                 string r2 = saveHandlerMatch.Groups["r2"].Value;
                 string r3 = saveHandlerMatch.Groups["r3"].Value;
-                string expectedSaveHandler = sh + "=async()=>{const " + acc + "={}," + pl + "={title:" + cur + ".value.title,key:" + cur + ".value.key,..." + cur + ".value.contents.reduce((" + r1 + "," + r2 + "," + r3 + ")=>({..." + r1 + ",[" + r3 + "]:" + r2 + "})," + acc + ")};try{await WgAuth();const V=await " + saveFn + "(" + pl + "),E=V?.result?.error_code;return " + toastVar + ".info({description:E===0?\"喊话已保存\":\"保存失败:\"+(E??-1)}),V}catch(V){" + toastVar + ".info({description:\"保存失败\"})}}";
+                string expectedSaveHandler = sh + "=async()=>{const " + acc + "={}," + pl + "={title:" + cur + ".value.title,key:" + cur + ".value.key,..." + cur + ".value.contents.reduce((" + r1 + "," + r2 + "," + r3 + ")=>({..." + r1 + ",[" + r3 + "]:" + r2 + "})," + acc + ")};let m=\"ERR\";try{await WgAuth();const V=await " + saveFn + "(" + pl + ");if(V?.result?.error_code===0)m=\"OK\"}catch{}" + toastVar + ".info({description:m})}";
                 othersChunk = othersChunk.Substring(0, saveHandlerMatch.Index) + expectedSaveHandler + othersChunk.Substring(saveHandlerMatch.Index + saveHandlerMatch.Length);
 
                 current = current.Substring(0, othersStart) + othersChunk + current.Substring(othersEnd);
@@ -1621,7 +1703,7 @@ namespace WeGameShoutTool
 
                 Match mountBlockMatch = RequireSingleRegexMatch(
                     indexChunk,
-                    @";(?<onMount>[\w$]+)\(\(\)=>\{(?:const s=async\(\)=>\{[\s\S]*?\)," + @")?(?<tail>[\w$]+\(""setting""\),[\w$]+\(""mounted""\),window\.addEventListener\(""popstate"",(?<popFn>[\w$]+)\),window\.addEventListener\(""hashchange"",\k<popFn>\),[\w$]+\(\),[\w$]+\(\)\}\))",
+                    @";(?<onMount>[\w$]+)\(\(\)=>\{(?:const (?:g=globalThis,)?s=async\(\)=>\{[\s\S]*?\)," + @")?(?<tail>[\w$]+\(""setting""\),[\w$]+\(""mounted""\),window\.addEventListener\(""popstate"",(?<popFn>[\w$]+)\),window\.addEventListener\(""hashchange"",\k<popFn>\),[\w$]+\(\),[\w$]+\(\)\}\))",
                     out matches);
                 if (mountBlockMatch == null) return false;
                 string onMount = mountBlockMatch.Groups["onMount"].Value;
@@ -1687,6 +1769,8 @@ namespace WeGameShoutTool
                 && source.Contains("M.resultUrl+n+\"&stage=\"+t")
                 && source.Contains(V675StrongMount)
                 && (!source.Contains("if(b===Be){") || source.Contains("if(!1&&b===Be){"))
+                && (!source.Contains("ee=()=>{const b=[...a.value];x.value=b,F.value=x.value.findIndex(L=>L.title===d.value.title)}")
+                    || source.Contains("ee=()=>{const b=[...a.value,{title:Be,list:d.value.contents}];x.value=b,F.value=b.length-1}"))
                 && (!source.Contains(V675OldUnmount) || source.Contains(V675NewUnmount))
                 && source.Contains("R(-2)");
             return legacyPatched || v675Patched || IsModernSplitBundlePatched(source);

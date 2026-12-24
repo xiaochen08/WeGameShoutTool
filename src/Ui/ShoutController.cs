@@ -76,6 +76,8 @@ namespace WeGameShoutTool.Ui
         public string CandidatePath = string.Empty;
         public string PatchVersion = string.Empty;
         public bool IsChecking;
+        public bool HotUpdateDetected;
+        public bool ForceCompatible;
     }
 
     internal sealed class TelemetrySnapshot
@@ -206,6 +208,11 @@ namespace WeGameShoutTool.Ui
         private string lastDiagnosisReport;
         private string lastUpdateSignature;
         private UpdateSnapshot lastUpdateSnapshot;
+        private string forceCompatCheckedVersionPair;
+        private bool forceCompatAllowedForVersionPair;
+        private bool forceCompatRejectedForVersionPair;
+        private DateTime lastHotUpdateProbeUtc = DateTime.MinValue;
+        private string lastAlertedHotUpdateKey;
 
         // UI callback events
         public event Action PhrasesChanged;
@@ -332,7 +339,7 @@ namespace WeGameShoutTool.Ui
             AppendLog("信息", "工具启动。");
             AppendLog("诊断", "工具版本：V" + ToolCompatibility.ToolVersion + "，程序路径：" + Process.GetCurrentProcess().MainModule.FileName);
             AppendLog("诊断", "运行目录：" + AppDomain.CurrentDomain.BaseDirectory + "，数据目录：" + toolDirectory);
-            AppendLog("诊断", "支持版本：WeGame " + ToolCompatibility.SupportedWeGameVersionsDisplay + "，助手 " + ToolCompatibility.SupportedAssistantVersion);
+            AppendLog("诊断", "支持版本：WeGame " + ToolCompatibility.SupportedWeGameVersionsDisplay + "（含新版语义特征强行兼容），助手 " + ToolCompatibility.SupportedAssistantVersion);
             AppendLog(RunningAsAdministrator ? "成功" : "提示", RunningAsAdministrator
                 ? "当前已使用管理员权限运行。"
                 : "当前不是管理员权限，请点击右上角“管理员重开”。");
@@ -1584,27 +1591,41 @@ namespace WeGameShoutTool.Ui
             RaiseToast("③ 检测通过：补丁完整、页面已连接", SemanticTone.Success, 3000);
         }
 
-        private async Task RefreshCacheProbeQuietlyAsync(string executablePath)
+        private async Task RefreshCacheProbeQuietlyAsync(string executablePath, bool quietWhenUnchanged = false)
         {
             if (Closing || cacheProbeInProgress || PatchBusy || string.IsNullOrWhiteSpace(executablePath)) return;
             cacheProbeInProgress = true;
             CacheProbe.IsChecking = true;
             try
             {
+                CacheProbeState prevState = CacheProbe.State;
+                string prevCandidate = CacheProbe.CandidatePath;
+                bool prevHot = CacheProbe.HotUpdateDetected;
+                bool prevForce = CacheProbe.ForceCompatible;
                 CacheInspectionResult result = await Task.Run(delegate
                 {
                     return Patcher.InspectCurrentWeGame(executablePath, delegate { });
                 });
                 if (Closing) return;
                 ApplyInspectionToCacheProbe(result);
-                AppendLog("读取", "后台缓存探测：" + CacheProbe.Summary
-                    + (string.IsNullOrEmpty(CacheProbe.PatchVersion) ? string.Empty : "（补丁 " + CacheProbe.PatchVersion + "）")
-                    + (string.IsNullOrEmpty(CacheProbe.Detail) ? string.Empty : " | " + CacheProbe.Detail));
+                bool changed = CacheProbe.State != prevState
+                    || !string.Equals(CacheProbe.CandidatePath, prevCandidate, StringComparison.Ordinal)
+                    || CacheProbe.HotUpdateDetected != prevHot
+                    || CacheProbe.ForceCompatible != prevForce;
+                if (!quietWhenUnchanged || changed)
+                {
+                    AppendLog("读取", "后台缓存探测：" + CacheProbe.Summary
+                        + (string.IsNullOrEmpty(CacheProbe.PatchVersion) ? string.Empty : "（补丁 " + CacheProbe.PatchVersion + "）")
+                        + (string.IsNullOrEmpty(CacheProbe.Detail) ? string.Empty : " | " + CacheProbe.Detail));
+                }
                 RefreshWorkflowAndMetrics();
             }
             catch (Exception ex)
             {
-                AppendLog("警告", "[读取] 后台缓存探测失败：" + ex.Message);
+                if (!quietWhenUnchanged)
+                {
+                    AppendLog("警告", "[读取] 后台缓存探测失败：" + ex.Message);
+                }
             }
             finally
             {
@@ -1622,32 +1643,97 @@ namespace WeGameShoutTool.Ui
                 CacheProbe.Detail = string.Empty;
                 return;
             }
+            bool hadPatchBefore = PatchAppliedThisSession
+                || CacheProbe.State == CacheProbeState.PatchPresent
+                || (lastUpdateSnapshot != null && lastUpdateSnapshot.PatchPresent);
             CacheProbe.CandidatePath = result.CandidatePath ?? string.Empty;
             CacheProbe.PatchVersion = result.PatchVersion ?? string.Empty;
+            string msg = result.Message ?? string.Empty;
+            bool isMissingCacheMsg = msg.Contains("旧版遗留") || msg.Contains("尚未生成") || msg.Contains("没有找到") || msg.Contains("未找到") || msg.Contains("打开一次");
+
+            if (result.WeGame != null)
+            {
+                int rawEval = ToolCompatibility.Evaluate(result.WeGame);
+                string vPair = (result.WeGame.Version ?? string.Empty) + "|" + (result.WeGame.AssistantVersion ?? string.Empty);
+                if (rawEval < 0)
+                {
+                    forceCompatCheckedVersionPair = vPair;
+                    if (result.ForceCompatible || isMissingCacheMsg)
+                    {
+                        bool firstActivation = !forceCompatAllowedForVersionPair && result.ForceCompatible;
+                        forceCompatAllowedForVersionPair = true;
+                        forceCompatRejectedForVersionPair = false;
+                        CacheProbe.ForceCompatible = result.ForceCompatible;
+                        CompatibilityCode = 2;
+                        CompatibilityBadge = ShoutViewModel.BuildCompatibilityBadge(2);
+                        if (firstActivation)
+                        {
+                            AppendLog("成功", "特征强行兼容已激活：WeGame " + result.WeGame.Version + " 页面语义锚点 100% 匹配，已自动放行。");
+                        }
+                    }
+                    else
+                    {
+                        forceCompatAllowedForVersionPair = false;
+                        forceCompatRejectedForVersionPair = true;
+                        CacheProbe.ForceCompatible = false;
+                        CompatibilityCode = -1;
+                        CompatibilityBadge = ShoutViewModel.BuildCompatibilityBadge(-1);
+                    }
+                }
+                else
+                {
+                    CacheProbe.ForceCompatible = false;
+                }
+            }
+
             if (result.Completed && result.CandidateFound)
             {
                 if (result.PatchPresent)
                 {
+                    CacheProbe.HotUpdateDetected = false;
+                    lastAlertedHotUpdateKey = null;
                     CacheProbe.State = CacheProbeState.PatchPresent;
-                    CacheProbe.Summary = "补丁已安装";
-                    CacheProbe.Detail = "打开辅助设置即可自动同步";
+                    CacheProbe.Summary = result.ForceCompatible ? "强行兼容已就绪" : "补丁已安装";
+                    CacheProbe.Detail = "打开辅助设置即可实时同步并显示";
                 }
                 else
                 {
                     CacheProbe.State = CacheProbeState.PatchMissing;
-                    CacheProbe.Summary = "待安装补丁";
-                    CacheProbe.Detail = "已识别新版页面缓存";
+                    if (hadPatchBefore)
+                    {
+                        CacheProbe.HotUpdateDetected = true;
+                        PatchAppliedThisSession = false;
+                        if (lastUpdateSnapshot != null && !string.IsNullOrWhiteSpace(result.PageResourceId))
+                        {
+                            lastUpdateSnapshot = lastUpdateSnapshot.WithPageEvidence(result.PageResourceId, result.PatchVersion, false);
+                            UpdateSnapshotStore.Save(updateSnapshotFile, lastUpdateSnapshot);
+                        }
+                        CacheProbe.Summary = "检测到网页热更";
+                        CacheProbe.Detail = "腾讯热更覆盖了缓存，请一键重注";
+                        string hotKey = (result.CandidatePath ?? string.Empty) + "|" + (result.PageResourceId ?? string.Empty);
+                        if (!string.Equals(lastAlertedHotUpdateKey, hotKey, StringComparison.Ordinal))
+                        {
+                            lastAlertedHotUpdateKey = hotKey;
+                            AppendLog("更新", "检测到腾讯后台热更新了辅助设置网页缓存（原补丁已被新缓存替换），请点击主页横幅「立即强行重注」恢复！");
+                            RaiseToast("检测到 WeGame 网页热更，请点击横幅一键强行重注", SemanticTone.Warning, 5200);
+                        }
+                    }
+                    else
+                    {
+                        CacheProbe.HotUpdateDetected = false;
+                        CacheProbe.Summary = "待安装补丁";
+                        CacheProbe.Detail = result.ForceCompatible ? "已启用特征强行兼容" : "已识别新版页面缓存";
+                    }
                 }
                 return;
             }
-            string msg = result.Message ?? string.Empty;
             if (msg.Contains("旧版遗留"))
             {
                 CacheProbe.State = CacheProbeState.LegacyOnly;
                 CacheProbe.Summary = "缺少新版缓存";
                 CacheProbe.Detail = "请先在 WeGame 打开一次辅助设置";
             }
-            else if (msg.Contains("尚未生成") || msg.Contains("没有找到") || msg.Contains("未找到"))
+            else if (isMissingCacheMsg)
             {
                 CacheProbe.State = CacheProbeState.NoCacheYet;
                 CacheProbe.Summary = "尚未生成缓存";
@@ -1733,7 +1819,7 @@ namespace WeGameShoutTool.Ui
                 RaiseInfo("需要管理员权限", "当前不是管理员权限。\n\n请点击右上角“管理员重开”，允许 Windows 授权后再安装强力覆盖。", SemanticTone.Warning);
                 return;
             }
-            if (CompatibilityCode != 1)
+            if (CompatibilityCode != 1 && CompatibilityCode != 2)
             {
                 string msg = CompatibilityCode < 0
                     ? ToolCompatibility.BuildAlertMessage(WeGameStatus)
@@ -1742,7 +1828,7 @@ namespace WeGameShoutTool.Ui
                 RaiseInfo("版本校验未通过", msg, SemanticTone.Warning);
                 return;
             }
-            bool installVerified = CompatibilityCode == 1 && !string.IsNullOrWhiteSpace(WeGameStatus.ExecutablePath);
+            bool installVerified = (CompatibilityCode == 1 || CompatibilityCode == 2) && !string.IsNullOrWhiteSpace(WeGameStatus.ExecutablePath);
             string blockMessage = WorkflowGuide.GetApplyBlockMessage(
                 WeGameStatus.IsRunning, HasSeenWeGameRunning, currentJson != null, HasConfirmedContent, PatchBusy, installVerified);
             if (blockMessage != null)
@@ -1895,10 +1981,10 @@ namespace WeGameShoutTool.Ui
                 if (restartSucceeded)
                 {
                     RaiseInfo(
-                        "补丁已应用 · 请进游戏内确认",
+                        "补丁已应用 · 页面接管与秒级热切已就绪",
                         "强力覆盖补丁已应用成功！\n\n"
-                        + "【重要提醒】虽然软件应用成功，但 WeGame 页面内可能不会刷新显示（或显示不正确），请不要看 WeGame 页面，直接进游戏内按快捷键确认即可！\n\n"
-                        + "（首次安装后请打开一次 WeGame「英雄联盟 → 辅助设置 → 其他辅助」激活后台同步，期间保持本工具运行。）",
+                        + "【V6.40 升级特性】现已强行接管 WeGame 辅助设置页面显示，打开「英雄联盟 → 辅助设置 → 其他辅助」即可直接看到 10 条自定义喊话，切换 5 档预设约 1.5 秒实时热同步！\n\n"
+                        + "（若偶遇 WeGame 界面缓存延迟未刷新，请以进游戏内按快捷键实际触发为准，期间保持本工具运行。）",
                         SemanticTone.Success);
                 }
                 else
@@ -2164,7 +2250,23 @@ namespace WeGameShoutTool.Ui
                     }
                 }
 
-                CompatibilityCode = ToolCompatibility.Evaluate(next);
+                int rawCompatibility = ToolCompatibility.Evaluate(next);
+                string versionPair = (next.Version ?? string.Empty) + "|" + (next.AssistantVersion ?? string.Empty);
+                if (rawCompatibility < 0 && !string.IsNullOrWhiteSpace(next.ExecutablePath))
+                {
+                    if (!string.Equals(forceCompatCheckedVersionPair, versionPair, StringComparison.Ordinal))
+                    {
+                        await RefreshCacheProbeQuietlyAsync(next.ExecutablePath, false);
+                        if (Closing) return;
+                    }
+                    CompatibilityCode = forceCompatAllowedForVersionPair
+                        ? 2
+                        : (forceCompatRejectedForVersionPair ? -1 : rawCompatibility);
+                }
+                else
+                {
+                    CompatibilityCode = rawCompatibility;
+                }
                 CompatibilityBadge = ShoutViewModel.BuildCompatibilityBadge(CompatibilityCode);
 
                 UpdateSnapshot liveSnapshot = lastUpdateSnapshot == null
@@ -2190,13 +2292,16 @@ namespace WeGameShoutTool.Ui
                     UpdateSnapshotStore.Save(updateSnapshotFile, liveSnapshot);
                 }
 
-                string sig = next.Signature();
+                string sig = next.Signature() + "|" + CompatibilityCode;
                 if (!string.Equals(lastWeGameSignature, sig, StringComparison.Ordinal))
                 {
                     lastWeGameSignature = sig;
+                    string compatText = CompatibilityCode == 1
+                        ? "通过"
+                        : (CompatibilityCode == 2 ? "强行兼容" : (CompatibilityCode < 0 ? "不适用" : "无法确认"));
                     AppendLog("检测", "WeGame=" + (next.IsRunning ? "运行中" : "未运行")
                         + "，版本=" + next.Version + "，助手=" + (next.AssistantVersion ?? "未知")
-                        + "，校验=" + (CompatibilityCode == 1 ? "通过" : (CompatibilityCode < 0 ? "不适用" : "无法确认")));
+                        + "，校验=" + compatText);
                 }
 
                 if (CompatibilityCode < 0 && !string.Equals(lastCompatibilityAlertSignature, sig, StringComparison.Ordinal))
@@ -2206,15 +2311,17 @@ namespace WeGameShoutTool.Ui
                     RaiseInfo("版本不适用", ToolCompatibility.BuildAlertMessage(next), SemanticTone.Danger);
                 }
 
+                bool compatOk = CompatibilityCode == 1 || CompatibilityCode == 2;
                 if (!initialStatusChecked)
                 {
                     initialStatusChecked = true;
                     lastWeGameRunningForProbe = next.IsRunning;
-                    if (CompatibilityCode == 1 && !string.IsNullOrWhiteSpace(next.ExecutablePath))
+                    lastHotUpdateProbeUtc = DateTime.UtcNow;
+                    if (compatOk && !string.IsNullOrWhiteSpace(next.ExecutablePath))
                     {
-                        Task unused = RefreshCacheProbeQuietlyAsync(next.ExecutablePath);
+                        Task unused = RefreshCacheProbeQuietlyAsync(next.ExecutablePath, false);
                     }
-                    bool installVerified = CompatibilityCode == 1 && !string.IsNullOrWhiteSpace(next.ExecutablePath);
+                    bool installVerified = compatOk && !string.IsNullOrWhiteSpace(next.ExecutablePath);
                     if (!next.IsRunning && CompatibilityCode >= 0 && !installVerified)
                     {
                         RaiseToast("未检测到 WeGame，请先打开一次 WeGame", SemanticTone.Warning, 4000);
@@ -2223,10 +2330,22 @@ namespace WeGameShoutTool.Ui
                 else if (next.IsRunning != lastWeGameRunningForProbe)
                 {
                     lastWeGameRunningForProbe = next.IsRunning;
-                    if (CompatibilityCode == 1 && !string.IsNullOrWhiteSpace(next.ExecutablePath))
+                    lastHotUpdateProbeUtc = DateTime.UtcNow;
+                    if (compatOk && !string.IsNullOrWhiteSpace(next.ExecutablePath))
                     {
-                        Task unused = RefreshCacheProbeQuietlyAsync(next.ExecutablePath);
+                        Task unused = RefreshCacheProbeQuietlyAsync(next.ExecutablePath, false);
                     }
+                }
+                else if (next.IsRunning
+                    && compatOk
+                    && !PatchBusy
+                    && !cacheProbeInProgress
+                    && !Telemetry.PageConnected
+                    && !string.IsNullOrWhiteSpace(next.ExecutablePath)
+                    && (DateTime.UtcNow - lastHotUpdateProbeUtc).TotalSeconds >= 8.0)
+                {
+                    lastHotUpdateProbeUtc = DateTime.UtcNow;
+                    Task unused = RefreshCacheProbeQuietlyAsync(next.ExecutablePath, true);
                 }
                 RefreshWorkflowAndMetrics();
             }
