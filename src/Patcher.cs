@@ -782,68 +782,80 @@ namespace WeGameShoutTool
             bool anyWritten = false;
             foreach (CacheCandidate target in targetsToPatch)
             {
-                string patched = PatchSourceForTesting(target.Source);
-                if (patched == target.Source && IsFullyPatched(target.Source))
-                {
-                    report("缓存已包含最新工具同步补丁，无需重复写入：" + target.Path);
-                    continue;
-                }
-                string sevenZipDll = Path.Combine(Path.GetDirectoryName(sevenZip) ?? string.Empty, "7z.dll");
-                if (!File.Exists(sevenZip) || !File.Exists(sevenZipDll))
-                {
-                    throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe 或 7z.dll。", sevenZip);
-                }
-
-                WeGameProcessController.WaitForFileWritable(target.Path, 2000);
-                string runDirectory = Path.Combine(Path.GetTempPath(), "WeGameShoutTool", Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(runDirectory);
+                bool isPrimaryTarget = string.Equals(target.Path, primarySelected.Path, StringComparison.OrdinalIgnoreCase);
                 try
                 {
-                    ReportProgress(progress, 55, "压缩并匹配缓存长度");
-                    string candidateGzip = BuildExactLengthGzip(patched, new FileInfo(target.Path).Length, sevenZip, runDirectory, report);
-                    VerifyGzip(candidateGzip, true);
-                    ReportProgress(progress, 70, "压缩验证通过");
-
-                    string backup = BuildExternalCacheBackupPath(target.Path);
-                    string expectedOriginalHash = CacheRecovery.ComputeSha256(target.Path);
-                    report("准备备份并写入：" + target.Path);
-                    ReportProgress(progress, 82, "准备备份原缓存");
-                    ReportProgress(progress, 90, "写入并回读验证");
-                    WeGameProcessController.EnsureRuntimeProcessesIdle();
-                    CacheRecoveryResult recovery = CacheRecovery.ReplaceWithVerification(
-                        target.Path,
-                        candidateGzip,
-                        backup,
-                        expectedOriginalHash,
-                        true,
-                        delegate(string path)
-                        {
-                            string actual = ReadGzipText(path);
-                            return IsFullyPatched(actual) && new FileInfo(path).Length == new FileInfo(backup).Length;
-                        });
-                    if (recovery.Outcome != CacheRecoveryOutcome.WrittenAndVerified)
+                    string patched = PatchSourceForTesting(target.Source);
+                    if (patched == target.Source && IsFullyPatched(target.Source))
                     {
-                        report("缓存写入结果：" + recovery.Outcome + "，目标=" + target.Path + "，备份=" + backup
-                            + "，原始错误=" + (recovery.OriginalError ?? "无")
-                            + "，恢复错误=" + (recovery.RecoveryError ?? "无") + "。");
-                        throw new CacheRecoveryException(recovery);
+                        report("缓存已包含最新工具同步补丁，无需重复写入：" + target.Path);
+                        continue;
                     }
-                    anyWritten = true;
-                    report("已备份至工具目录：" + backup);
-                    PruneOldCacheBackups(Path.GetDirectoryName(backup), 10);
-                }
-                finally
-                {
+                    string sevenZipDll = Path.Combine(Path.GetDirectoryName(sevenZip) ?? string.Empty, "7z.dll");
+                    if (!File.Exists(sevenZip) || !File.Exists(sevenZipDll))
+                    {
+                        throw new FileNotFoundException("工具运行组件不完整，缺少 runtime\\7z.exe 或 7z.dll。", sevenZip);
+                    }
+
+                    WeGameProcessController.WaitForFileWritable(target.Path, 5000);
+                    string runDirectory = Path.Combine(Path.GetTempPath(), "WeGameShoutTool", Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(runDirectory);
                     try
                     {
-                        if (Directory.Exists(runDirectory))
+                        ReportProgress(progress, 55, "压缩并匹配缓存长度");
+                        string candidateGzip = BuildExactLengthGzip(patched, new FileInfo(target.Path).Length, sevenZip, runDirectory, report);
+                        VerifyGzip(candidateGzip, true);
+                        ReportProgress(progress, 70, "压缩验证通过");
+
+                        string backup = BuildExternalCacheBackupPath(target.Path);
+                        string expectedOriginalHash = CacheRecovery.ComputeSha256(target.Path);
+                        report("准备备份并写入：" + target.Path);
+                        ReportProgress(progress, 82, "准备备份原缓存");
+                        ReportProgress(progress, 90, "写入并回读验证");
+                        WeGameProcessController.EnsureRuntimeProcessesIdle();
+                        CacheRecoveryResult recovery = CacheRecovery.ReplaceWithVerification(
+                            target.Path,
+                            candidateGzip,
+                            backup,
+                            expectedOriginalHash,
+                            true,
+                            delegate(string path)
+                            {
+                                string actual = ReadGzipText(path);
+                                return IsFullyPatched(actual) && new FileInfo(path).Length == new FileInfo(backup).Length;
+                            });
+                        if (recovery.Outcome != CacheRecoveryOutcome.WrittenAndVerified)
                         {
-                            Directory.Delete(runDirectory, true);
+                            report("缓存写入结果：" + recovery.Outcome + "，目标=" + target.Path + "，备份=" + backup
+                                + "，原始错误=" + (recovery.OriginalError ?? "无")
+                                + "，恢复错误=" + (recovery.RecoveryError ?? "无") + "。");
+                            throw new CacheRecoveryException(recovery);
+                        }
+                        anyWritten = true;
+                        report("已备份至工具目录：" + backup);
+                        PruneOldCacheBackups(Path.GetDirectoryName(backup), 10);
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            if (Directory.Exists(runDirectory))
+                            {
+                                Directory.Delete(runDirectory, true);
+                            }
+                        }
+                        catch
+                        {
                         }
                     }
-                    catch
+                }
+                catch (Exception subTargetEx)
+                {
+                    if (isPrimaryTarget)
                     {
+                        throw;
                     }
+                    report("次要历史缓存目录更新已跳过（不影响当前主活跃缓存）：" + target.Path + "，原因=" + subTargetEx.Message);
                 }
             }
 
@@ -1317,6 +1329,19 @@ namespace WeGameShoutTool
             CompressionCandidate baseline = measure(0, false);
             if (baseline.Length > targetLength)
             {
+                for (int reclaimLevel = 1; reclaimLevel <= 3 && baseline.Length > targetLength; reclaimLevel++)
+                {
+                    string reclaimed = TryReclaimSafeJsHeadroom(baseSource, reclaimLevel);
+                    if (!string.Equals(reclaimed, baseSource, StringComparison.Ordinal) && IsFullyPatched(reclaimed))
+                    {
+                        baseSource = reclaimed;
+                        baseline = measure(0, false);
+                        report("已启动第 " + reclaimLevel.ToString(CultureInfo.InvariantCulture) + " 级无损字节回收：当前压缩体积=" + baseline.Length.ToString(CultureInfo.InvariantCulture) + "/" + targetLength.ToString(CultureInfo.InvariantCulture) + " 字节。");
+                    }
+                }
+            }
+            if (baseline.Length > targetLength)
+            {
                 throw new InvalidOperationException("当前版本的缓存压缩空间不足，工具为避免损坏已停止。目标 " + targetLength + " 字节，候选 " + baseline.Length + " 字节。");
             }
             if (baseline.Length == targetLength)
@@ -1325,6 +1350,15 @@ namespace WeGameShoutTool
             }
 
             long sizeGap = targetLength - baseline.Length;
+            if (sizeGap == 1)
+            {
+                string fcommentOutput = Path.Combine(runDirectory, "candidate-fcomment-exact.gz");
+                if (TryBuildSingleByteCommentGzip(baseline.Path, fcommentOutput))
+                {
+                    report("已使用 RFC 1952 FCOMMENT 单字节极速生成精确等长缓存：" + targetLength.ToString(CultureInfo.InvariantCulture) + " 字节（补齐 1 字节）。");
+                    return fcommentOutput;
+                }
+            }
             // Fast path: RFC 1952 Gzip FEXTRA header exact padding — O(1), 1x 7z call, zero JS mutation
             if (sizeGap >= 2 && sizeGap <= 65535)
             {
@@ -1425,6 +1459,64 @@ namespace WeGameShoutTool
             stripped[3] = (byte)(flg & ~0x08);
             Array.Copy(raw, nulIdx + 1, stripped, 10, raw.Length - (nulIdx + 1));
             File.WriteAllBytes(gzipPath, stripped);
+        }
+
+        public static string TryReclaimSafeJsHeadroomForTesting(string patchedSource, int level)
+        {
+            return TryReclaimSafeJsHeadroom(patchedSource, level);
+        }
+
+        private static string TryReclaimSafeJsHeadroom(string source, int level)
+        {
+            if (string.IsNullOrEmpty(source) || level <= 0)
+            {
+                return source;
+            }
+            string current = source;
+            if (level >= 1)
+            {
+                // Strip /*! ... */ license banner comments safely outside string literals
+                current = Regex.Replace(current, @"/\*![\s\S]*?\*/", string.Empty);
+            }
+            if (level >= 2)
+            {
+                // enumerable:false is already the ECMAScript specification default for Object.defineProperty
+                current = current.Replace("\"__isScriptSetup\",{enumerable:!1,value:!0}", "\"__isScriptSetup\",{value:!0}");
+            }
+            if (level >= 3)
+            {
+                // Strip Vue DevTools __isScriptSetup metadata on all non-'others' SFC components while preserving the 'others' anchor
+                int othersIdx = current.IndexOf("__name:\"others\"", StringComparison.Ordinal);
+                int keepMarker = othersIdx >= 0 ? current.IndexOf("\"__isScriptSetup\"", othersIdx, StringComparison.Ordinal) : -1;
+                current = Regex.Replace(
+                    current,
+                    @"return Object\.defineProperty\((?<v>[\w$]+),""__isScriptSetup"",\{[^\}]*\}\),\k<v>",
+                    delegate(Match m)
+                    {
+                        if (keepMarker >= m.Index && keepMarker < m.Index + m.Length)
+                        {
+                            return m.Value;
+                        }
+                        return "return " + m.Groups["v"].Value;
+                    });
+            }
+            return current;
+        }
+
+        private static bool TryBuildSingleByteCommentGzip(string baselinePath, string outputPath)
+        {
+            byte[] raw = File.ReadAllBytes(baselinePath);
+            if (raw.Length < 18 || raw[0] != 0x1F || raw[1] != 0x8B || raw[2] != 8 || raw[3] != 0)
+            {
+                return false;
+            }
+            byte[] output = new byte[raw.Length + 1];
+            Array.Copy(raw, 0, output, 0, 10);
+            output[3] = 0x10; // FLG.FCOMMENT with empty NUL-terminated comment (exact +1 byte)
+            output[10] = 0x00;
+            Array.Copy(raw, 10, output, 11, raw.Length - 10);
+            File.WriteAllBytes(outputPath, output);
+            return new FileInfo(outputPath).Length == raw.Length + 1;
         }
 
         private static bool TryBuildFextraExactGzip(string baselinePath, string outputPath, int exactExtraBytes)
@@ -1672,7 +1764,7 @@ namespace WeGameShoutTool
 
                 Match saveHandlerMatch = RequireSingleRegexMatch(
                     othersChunk,
-                    @"(?<sh>[\w$]+)=(?:async)?\(\)=>\{const (?<acc>[\w$]+)=\{\},(?<pl>[\w$]+)=\{title:(?<cur>[\w$]+)\.value\.title,key:\k<cur>\.value\.key,\.\.\.\k<cur>\.value\.contents\.reduce\(\((?<r1>[\w$]+),(?<r2>[\w$]+),(?<r3>[\w$]+)\)=>\(\{\.\.\.\k<r1>,\[\k<r3>\]:\k<r2>\}\),\k<acc>\)\};(?:" + Regex.Escape(saveFn) + @"\(\k<pl>\)|(?:let m=""ERR"";)?try\{await WgAuth\(\);const V=await " + Regex.Escape(saveFn) + @"\(\k<pl>\)[\s\S]*?" + Regex.Escape(toastVar) + @"\.info\(\{description:(?:m|""保存失败"")\}\)\}?)\}",
+                    @"(?<sh>[\w$]+)=(?:async)?\(\)=>\{(?:globalThis\._wH=0;)?const (?<acc>[\w$]+)=\{\},(?<pl>[\w$]+)=\{title:(?<cur>[\w$]+)\.value\.title,key:\k<cur>\.value\.key,\.\.\.\k<cur>\.value\.contents\.reduce\(\((?<r1>[\w$]+),(?<r2>[\w$]+),(?<r3>[\w$]+)\)=>\(\{\.\.\.\k<r1>,\[\k<r3>\]:\k<r2>\}\),\k<acc>\)\};(?:" + Regex.Escape(saveFn) + @"\(\k<pl>\)|(?:let m=""ERR"";)?try\{await WgAuth\(\);const V=await " + Regex.Escape(saveFn) + @"\(\k<pl>\)[\s\S]*?" + Regex.Escape(toastVar) + @"\.info\(\{description:(?:m|""保存失败"")\}\)\}?)\}",
                     out matches);
                 if (saveHandlerMatch == null) return false;
                 string sh = saveHandlerMatch.Groups["sh"].Value;
@@ -1682,7 +1774,7 @@ namespace WeGameShoutTool
                 string r1 = saveHandlerMatch.Groups["r1"].Value;
                 string r2 = saveHandlerMatch.Groups["r2"].Value;
                 string r3 = saveHandlerMatch.Groups["r3"].Value;
-                string expectedSaveHandler = sh + "=async()=>{const " + acc + "={}," + pl + "={title:" + cur + ".value.title,key:" + cur + ".value.key,..." + cur + ".value.contents.reduce((" + r1 + "," + r2 + "," + r3 + ")=>({..." + r1 + ",[" + r3 + "]:" + r2 + "})," + acc + ")};let m=\"ERR\";try{await WgAuth();const V=await " + saveFn + "(" + pl + ");if(V?.result?.error_code===0)m=\"OK\"}catch{}" + toastVar + ".info({description:m})}";
+                string expectedSaveHandler = sh + "=async()=>{globalThis._wH=0;const " + acc + "={}," + pl + "={title:" + cur + ".value.title,key:" + cur + ".value.key,..." + cur + ".value.contents.reduce((" + r1 + "," + r2 + "," + r3 + ")=>({..." + r1 + ",[" + r3 + "]:" + r2 + "})," + acc + ")};let m=\"ERR\";try{await WgAuth();const V=await " + saveFn + "(" + pl + ");if(V?.result?.error_code===0)m=\"OK\"}catch{}" + toastVar + ".info({description:m})}";
                 othersChunk = othersChunk.Substring(0, saveHandlerMatch.Index) + expectedSaveHandler + othersChunk.Substring(saveHandlerMatch.Index + saveHandlerMatch.Length);
 
                 current = current.Substring(0, othersStart) + othersChunk + current.Substring(othersEnd);

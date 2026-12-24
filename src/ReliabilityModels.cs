@@ -896,13 +896,38 @@ namespace WeGameShoutTool
                         src.CopyTo(dst);
                         dst.Flush(true);
                     }
-                    try
+                    int[] retryDelaysMs = new int[] { 80, 150, 260, 420, 650 };
+                    Exception lastSwapError = null;
+                    bool swapped = false;
+                    for (int attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
                     {
-                        File.Replace(tempWritePath, targetPath, null, true);
+                        try
+                        {
+                            try
+                            {
+                                File.Replace(tempWritePath, targetPath, null, true);
+                            }
+                            catch
+                            {
+                                File.Copy(tempWritePath, targetPath, true);
+                            }
+                            swapped = true;
+                            break;
+                        }
+                        catch (Exception swapEx)
+                        {
+                            lastSwapError = swapEx;
+                            if (attempt < retryDelaysMs.Length && (swapEx is IOException || swapEx is UnauthorizedAccessException))
+                            {
+                                System.Threading.Thread.Sleep(retryDelaysMs[attempt]);
+                                continue;
+                            }
+                            throw;
+                        }
                     }
-                    catch
+                    if (!swapped && lastSwapError != null)
                     {
-                        File.Copy(tempWritePath, targetPath, true);
+                        throw lastSwapError;
                     }
                     bool verified = verify == null || verify(targetPath);
                     result.VerificationPassed = verified;

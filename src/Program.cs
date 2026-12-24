@@ -277,6 +277,33 @@ namespace WeGameShoutTool
             }
         }
 
+        public TimeSpan TimeSinceLastPageHeartbeat
+        {
+            get
+            {
+                lock (stateLock)
+                {
+                    if (lastPageHeartbeatUtc == DateTime.MinValue)
+                    {
+                        return TimeSpan.MaxValue;
+                    }
+                    DateTime now = utcNow();
+                    return now > lastPageHeartbeatUtc ? (now - lastPageHeartbeatUtc) : TimeSpan.Zero;
+                }
+            }
+        }
+
+        public bool ClearFenceOnConfirmedBrowserSubprocessExit(bool browserSubprocessesIdle, out string error)
+        {
+            TimeSpan silence = TimeSinceLastPageHeartbeat;
+            if (!browserSubprocessesIdle && silence < TimeSpan.FromSeconds(45))
+            {
+                error = "辅助设置浏览器子进程仍在运行且心跳未超时，暂不自动解除同步栅栏。";
+                return false;
+            }
+            return ClearFenceOnVerifiedWeGameExit(out error);
+        }
+
         public string PendingSyncStage
         {
             get

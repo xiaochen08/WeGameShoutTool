@@ -138,7 +138,11 @@ namespace WeGameShoutTool.Ui
                     TryEnrichNotesViaApi(tag, result);
                     if (string.IsNullOrWhiteSpace(result.Notes))
                     {
-                        result.Notes = "检测到新版本 V" + latestVer + "，点击「立即下载并更新」即可自动下载并无缝升级。";
+                        TryEnrichNotesViaWebPage(tag, result);
+                    }
+                    if (string.IsNullOrWhiteSpace(result.Notes))
+                    {
+                        result.Notes = "检测到新版本 V" + latestVer + "，点击「立即下载并更新」即可自动下载并无缝升级，升级完成后打开即可查看完整进化战报！";
                     }
                 }
                 return true;
@@ -227,6 +231,46 @@ namespace WeGameShoutTool.Ui
             catch
             {
                 // Silently ignore API 403 rate limits when fetching optional notes
+            }
+        }
+
+        private static void TryEnrichNotesViaWebPage(string tag, ReleaseUpdateInfo result)
+        {
+            try
+            {
+                string url = "https://github.com/" + RepoSlug + "/releases/tag/" + Uri.EscapeDataString(tag);
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "WAGAMEShoutTool/" + ToolCompatibility.ToolVersion;
+                req.Timeout = 5500;
+                req.ReadWriteTimeout = 5500;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+                string html;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
+                {
+                    html = sr.ReadToEnd();
+                }
+
+                Match m = Regex.Match(html, @"<div[^>]*class=""[^""]*markdown-body[^""]*""[^>]*>([\s\S]*?)</div>", RegexOptions.IgnoreCase);
+                if (!m.Success) return;
+                string raw = m.Groups[1].Value;
+                raw = Regex.Replace(raw, @"<\s*(?:br|/p|/div|/h[1-6]|/li)\s*/?>", "\n", RegexOptions.IgnoreCase);
+                raw = Regex.Replace(raw, @"<\s*li[^>]*>", "• ", RegexOptions.IgnoreCase);
+                raw = Regex.Replace(raw, @"<[^>]+>", string.Empty);
+                raw = WebUtility.HtmlDecode(raw);
+                raw = Regex.Replace(raw, @"[ \t]+\n", "\n");
+                raw = Regex.Replace(raw, @"\n{3,}", "\n\n").Trim();
+                string cleaned = TruncateNotes(raw);
+                if (!string.IsNullOrWhiteSpace(cleaned))
+                {
+                    result.Notes = cleaned;
+                }
+            }
+            catch
+            {
             }
         }
 

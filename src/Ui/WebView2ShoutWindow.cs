@@ -941,6 +941,10 @@ namespace WeGameShoutTool.Ui
                     controller.OpenAuthorHome();
                     break;
 
+                case "ackWhatsNew":
+                    MarkWhatsNewSeen();
+                    break;
+
                 case "ensureShortcuts":
                     HandleEnsureShortcuts(true);
                     break;
@@ -1261,8 +1265,46 @@ namespace WeGameShoutTool.Ui
                 presets = controller.BuildPresetsPayload(),
                 idioms = controller.BuildIdiomsPayload(),
                 upgradeNotice = ConsumePendingUpgradeNotice(),
+                showWhatsNew = ShouldShowWhatsNewOnBoot(),
                 logs = logs
             });
+        }
+
+        private string GetWhatsNewMarkerFilePath()
+        {
+            return Path.Combine(controller.ToolDirectoryPath, "已读版本公告.txt");
+        }
+
+        private bool ShouldShowWhatsNewOnBoot()
+        {
+            try
+            {
+                string marker = GetWhatsNewMarkerFilePath();
+                if (File.Exists(marker))
+                {
+                    string seen = (File.ReadAllText(marker, Encoding.UTF8) ?? string.Empty).Trim();
+                    if (string.Equals(seen, ToolCompatibility.ToolVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return true;
+        }
+
+        private void MarkWhatsNewSeen()
+        {
+            try
+            {
+                Directory.CreateDirectory(controller.ToolDirectoryPath);
+                File.WriteAllText(GetWhatsNewMarkerFilePath(), ToolCompatibility.ToolVersion, new UTF8Encoding(false));
+            }
+            catch
+            {
+            }
         }
 
         private string ConsumePendingUpgradeNotice()

@@ -153,7 +153,7 @@ namespace WeGameShoutTool
             EnsureRuntimeProcessesIdle();
             string expected = NormalizeWeGameExecutable(executablePath, true);
             string installRoot = Path.GetDirectoryName(expected);
-            string[] processNames = new string[] { "wegame", "wegame_env", "pallas", "browser", "qbcore_cache_browser", "WeGameOverlayHost" };
+            string[] processNames = new string[] { "wegame", "wegame_env", "wegame_helper", "pallas", "browser", "tgp_browser", "qbclient", "qbcore_cache_browser", "WeGameOverlayHost" };
 
             List<Process> targets = CollectVerifiedProcesses(installRoot, processNames, report, out bool sawNamedProcess);
             try
@@ -265,6 +265,66 @@ namespace WeGameShoutTool
                     process.Dispose();
                 }
             }
+        }
+
+        public static bool AreBrowserSubprocessesIdle(string executablePath)
+        {
+            if (string.IsNullOrWhiteSpace(executablePath))
+            {
+                return false;
+            }
+            string installRoot;
+            try
+            {
+                installRoot = Path.GetDirectoryName(Path.GetFullPath(executablePath));
+            }
+            catch
+            {
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(installRoot))
+            {
+                return false;
+            }
+            string[] browserNames = new string[] { "qbcore_cache_browser", "browser", "tgp_browser" };
+            foreach (string name in browserNames)
+            {
+                Process[] list;
+                try
+                {
+                    list = Process.GetProcessesByName(name);
+                }
+                catch
+                {
+                    return false;
+                }
+                try
+                {
+                    for (int i = 0; i < list.Length; i++)
+                    {
+                        try
+                        {
+                            string path = list[i].MainModule == null ? null : list[i].MainModule.FileName;
+                            if (path == null || IsUnderDirectory(path, installRoot))
+                            {
+                                return false;
+                            }
+                        }
+                        catch
+                        {
+                            return false;
+                        }
+                    }
+                }
+                finally
+                {
+                    for (int i = 0; i < list.Length; i++)
+                    {
+                        list[i].Dispose();
+                    }
+                }
+            }
+            return true;
         }
 
         public static void WaitForFileWritable(string filePath, int timeoutMilliseconds)

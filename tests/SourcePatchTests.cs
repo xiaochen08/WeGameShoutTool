@@ -111,8 +111,8 @@ internal static class SourcePatchTests
         }
 
         Assembly assembly = Assembly.LoadFrom(toolPath);
-        Check(assembly.GetName().Version.ToString() == "6.40.0.0", "executable assembly version matches tool version");
-        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.40.0.0", "Windows file version matches tool version");
+        Check(assembly.GetName().Version.ToString() == "6.41.0.0", "executable assembly version matches tool version");
+        Check(FileVersionInfo.GetVersionInfo(toolPath).FileVersion == "6.41.0.0", "Windows file version matches tool version");
         Type patcher = assembly.GetType("WeGameShoutTool.Patcher", false);
         Check(patcher != null, "public patch core exists");
         if (patcher == null)
@@ -226,7 +226,7 @@ internal static class SourcePatchTests
             && dec24Patched.Contains(",l=b=>f.value[b]")
             && dec24Patched.Contains("if(!1&&b===Me){")
             && dec24Patched.Contains("V=()=>{const b=[...u.value,{title:Me,list:d.value.contents}];S.value=b,C.value=b.length-1}")
-            && dec24Patched.Contains("F=async()=>{")
+            && dec24Patched.Contains("F=async()=>{globalThis._wH=0;")
             && dec24Patched.Contains("const V=await Vn(O)")
             && dec24Patched.Contains("Vt.info({description:")
             && dec24Patched.Contains("Ne(()=>{const g=globalThis,s=async()=>{")
@@ -810,7 +810,7 @@ internal static class SourcePatchTests
             FieldInfo supportedAssistantField = compatibilityType.GetField("SupportedAssistantVersion", BindingFlags.Public | BindingFlags.Static);
             FieldInfo unsupportedMessageField = compatibilityType.GetField("UnsupportedMessage", BindingFlags.Public | BindingFlags.Static);
             MethodInfo evaluateVersions = compatibilityType.GetMethod("EvaluateVersionsForTesting", BindingFlags.Public | BindingFlags.Static);
-            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.40", "tool version is centralized at 6.40");
+            Check(toolVersionField != null && (string)toolVersionField.GetValue(null) == "6.41", "tool version is centralized at 6.41");
             MethodInfo requiresSplitPage = compatibilityType.GetMethod("RequiresSplitSettingPage", BindingFlags.Public | BindingFlags.Static);
             Check(requiresSplitPage != null
                 && (bool)requiresSplitPage.Invoke(null, new object[] { "6.7.5.11133" })
@@ -1186,6 +1186,22 @@ internal static class SourcePatchTests
                     fastStop.Invoke(fastSrv, null);
                 }
             }
+        }
+
+        // Regression tests for V6.41: 3-tier lossless JS byte reclamation engine & browser-subprocess fence auto-heal
+        MethodInfo reclaimMethod = patcher.GetMethod("TryReclaimSafeJsHeadroomForTesting", BindingFlags.Public | BindingFlags.Static);
+        Check(reclaimMethod != null, "Patcher exposes lossless JS headroom byte reclamation engine");
+        if (reclaimMethod != null && dec24Patched != null)
+        {
+            string bloatedSample = "/*! banner license comment 1234567890 */"
+                + dec24Patched
+                + ";function ExtraComp(){const ex={};return Object.defineProperty(ex,\"__isScriptSetup\",{enumerable:!1,value:!0}),ex}";
+            string shrunkLv3 = (string)reclaimMethod.Invoke(null, new object[] { bloatedSample, 3 });
+            Check(shrunkLv3.Length < bloatedSample.Length
+                && !shrunkLv3.Contains("banner license comment")
+                && shrunkLv3.Contains("return ex}")
+                && InvokePatch(method, shrunkLv3) == shrunkLv3,
+                "3-tier lossless JS byte reclamation strips banner comments and non-others Vue DevTools metadata while preserving 100% patch idempotency");
         }
 
         Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : (failures + " TEST(S) FAILED"));

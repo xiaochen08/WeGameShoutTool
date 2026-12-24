@@ -2239,7 +2239,20 @@ namespace WeGameShoutTool.Ui
                 WeGameStatus next = await Task.Run(delegate { return WeGameDetector.Detect(); });
                 if (Closing) return;
                 WeGameStatus = next;
-                if (next.IsRunning) HasSeenWeGameRunning = true;
+                if (next.IsRunning)
+                {
+                    HasSeenWeGameRunning = true;
+                    if (server != null && server.HasUnknownSyncResult && !string.IsNullOrWhiteSpace(next.ExecutablePath))
+                    {
+                        bool browserIdle = WeGameProcessController.AreBrowserSubprocessesIdle(next.ExecutablePath);
+                        string subErr;
+                        if (server.ClearFenceOnConfirmedBrowserSubprocessExit(browserIdle, out subErr))
+                        {
+                            lastObservedUnknownSyncStage = null;
+                            AppendLog("恢复", "检测到旧辅助设置页面已关闭或离线，已自动解除遗留的未决同步锁，新打开页面可正常同步。");
+                        }
+                    }
+                }
                 else if (server != null && server.HasUnknownSyncResult)
                 {
                     string err;

@@ -257,12 +257,270 @@
   }
 
   .brand-ver {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 113, 227, 0.22);
+    background: rgba(0, 113, 227, 0.08);
+    font-family: inherit;
+    font-size: 10.8px;
+    font-weight: 600;
+    color: var(--blue);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
   }
+  .brand-ver::after {
+    content: "✦";
+    font-size: 9px;
+    opacity: 0.85;
+  }
+  .brand-ver:hover {
+    background: rgba(0, 113, 227, 0.15);
+    border-color: rgba(0, 113, 227, 0.42);
+    box-shadow: 0 2px 8px rgba(0, 113, 227, 0.16);
+  }
+  .brand-ver:active { transform: scale(0.95); }
+  [data-theme="dark"] .brand-ver {
+    background: rgba(90, 163, 255, 0.13);
+    border-color: rgba(90, 163, 255, 0.28);
+    color: #7ab8ff;
+  }
+  [data-theme="dark"] .brand-ver:hover {
+    background: rgba(90, 163, 255, 0.22);
+    border-color: rgba(90, 163, 255, 0.48);
+  }
+
+  /* Flagship What's New / Engine Evolution Showcase Modal */
+  .wn-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 365;
+    background: rgba(8, 10, 18, 0.56);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+  .wn-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .wn-card {
+    width: min(620px, calc(100vw - 36px));
+    max-height: min(650px, calc(100vh - 44px));
+    border-radius: 24px;
+    background: var(--bg-surface);
+    border: 1px solid var(--card-border);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: scale(0.93) translateY(14px);
+    transition: transform 300ms var(--ease-spring);
+  }
+  .wn-backdrop.open .wn-card {
+    transform: scale(1) translateY(0);
+  }
+  .wn-hero {
+    position: relative;
+    padding: 22px 26px 20px;
+    background:
+      radial-gradient(120% 130% at 0% 0%, rgba(59, 162, 255, 0.32) 0%, transparent 56%),
+      radial-gradient(110% 120% at 100% 0%, rgba(123, 97, 255, 0.28) 0%, transparent 58%),
+      linear-gradient(135deg, #0b162c 0%, #101f3d 52%, #131829 100%);
+    color: #ffffff;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .wn-hero::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(122, 184, 255, 0.45), transparent);
+  }
+  .wn-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 11px;
+  }
+  .wn-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(59, 162, 255, 0.18);
+    border: 1px solid rgba(122, 184, 255, 0.36);
+    color: #96cbff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .wn-kicker-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+  }
+  .wn-ver-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #f0f6ff;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .wn-title {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    background: linear-gradient(90deg, #ffffff 0%, #c8e2ff 55%, #9ecaff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .wn-sub {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: rgba(226, 236, 255, 0.82);
+  }
+  .wn-body {
+    padding: 16px 22px 14px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+  .wn-feat {
+    padding: 13px 14px;
+    border-radius: 16px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--divider);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 150ms ease, transform 150ms ease, background-color 150ms ease;
+  }
+  .wn-feat:hover {
+    border-color: rgba(0, 113, 227, 0.34);
+    background: var(--bg-hover);
+    transform: translateY(-1px);
+  }
+  [data-theme="dark"] .wn-feat {
+    background: rgba(255, 255, 255, 0.035);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  [data-theme="dark"] .wn-feat:hover {
+    border-color: rgba(90, 163, 255, 0.4);
+    background: rgba(255, 255, 255, 0.055);
+  }
+  .wn-feat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .wn-feat-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-1);
+    letter-spacing: -0.01em;
+  }
+  .wn-feat-tag {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .wn-feat-tag.green {
+    background: var(--green-soft);
+    color: var(--green);
+  }
+  .wn-feat-tag.amber {
+    background: var(--amber-soft);
+    color: var(--amber);
+  }
+  .wn-feat-desc {
+    margin: 0;
+    font-size: 11.8px;
+    line-height: 1.55;
+    color: var(--text-2);
+  }
+  .wn-armor-bar {
+    grid-column: 1 / -1;
+    padding: 10px 13px;
+    border-radius: 13px;
+    background: var(--blue-soft);
+    border: 1px solid rgba(0, 113, 227, 0.2);
+    color: var(--text-1);
+    font-size: 11.5px;
+    line-height: 1.5;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  [data-theme="dark"] .wn-armor-bar {
+    background: rgba(47, 124, 224, 0.13);
+    border-color: rgba(90, 163, 255, 0.24);
+  }
+  .wn-foot {
+    padding: 12px 22px 16px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .wn-foot-note {
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+  .wn-ok-btn {
+    height: 36px;
+    padding: 0 22px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0a84ff 0%, #0066db 100%);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 113, 227, 0.34);
+    transition: transform 140ms var(--ease-spring), box-shadow 160ms ease, filter 140ms ease;
+  }
+  .wn-ok-btn:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(0, 113, 227, 0.44);
+  }
+  .wn-ok-btn:active { transform: scale(0.97); }
 
   /* Centered minimalist text nav with true sliding shared indicator */
   .nav-center {
@@ -3198,7 +3456,7 @@
       </div>
       <span class="brand-name">WAGAME 喊话</span>
       <button class="brand-author" id="navAuthorPill" type="button" title="打开 B 站作者主页（bia哩bia哩）">bia哩bia哩</button>
-      <span class="brand-ver" id="verTag">V6.40</span>
+      <button class="brand-ver" id="verTag" type="button" title="点击查看本版黑科技更新战报">V6.41</button>
     </div>
 
     <nav class="nav-center" id="navCenter" aria-label="主导航">
@@ -3386,6 +3644,7 @@
                   <div class="menu-sep"></div>
                   <button class="menu-item" data-act="saveUserTemplate">保存当前为我的模板…</button>
                   <button class="menu-item" data-act="ensureShortcuts">更新桌面/开始菜单快捷方式</button>
+                  <button class="menu-item" data-act="showWhatsNew">查看本版更新战报 ✦</button>
                   <button class="menu-item" data-act="checkUpdate">检查更新…</button>
                   <button class="menu-item" data-act="randomPack">随机填入一整套</button>
                   <button class="menu-item" id="menuRevert" data-act="revertDraft">还原为已确认方案</button>
@@ -3614,7 +3873,7 @@
       <span>B 站原创制作</span>
     </div>
     <h2 class="creator-title" id="creatorModalTitle">由 B 站用户 <span class="creator-id">bia哩bia哩</span> 制作</h2>
-    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.40</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
+    <p class="creator-desc"><span id="creatorVerText">WAGAME 喊话自定义工具 V6.41</span><br/>欢迎前往 B 站关注支持与反馈问题</p>
     <div class="creator-actions">
       <button class="creator-bili-btn" id="creatorOpenBiliBtn" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3636,7 +3895,7 @@
   <div class="creator-card" style="width:min(420px, calc(100vw - 36px));text-align:left;align-items:stretch;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
       <span class="creator-badge" style="margin-bottom:0;background:var(--blue-soft);border-color:var(--blue-ring);color:var(--blue);">发现新版本</span>
-      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.40 → V6.41</span>
+      <span id="updateVerDiff" style="font-size:12px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;">V6.41 → V6.42</span>
     </div>
     <h2 class="creator-title" id="updateModalTitle" style="font-size:17px;">有新版本可用</h2>
     <pre id="updateNotes" style="margin:10px 0 14px;padding:10px 12px;max-height:160px;overflow:auto;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--divider);font-family:inherit;font-size:12px;line-height:1.55;color:var(--text-2);white-space:pre-wrap;word-break:break-word;"></pre>
@@ -3650,6 +3909,58 @@
       <button class="pill-btn pill-neutral" id="updateLaterBtn" type="button" style="flex:0 0 auto;">稍后</button>
       <button class="pill-btn pill-neutral" id="updatePageBtn" type="button" style="flex:1;">前往 Release 页面</button>
       <button class="creator-ok-btn" id="updateDownloadBtn" type="button" style="flex:1.2;height:36px;">立即更新</button>
+    </div>
+  </div>
+</div>
+
+<!-- Flagship Version Evolution / What's New Showcase Modal -->
+<div class="wn-backdrop" id="whatsNewBackdrop" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
+  <div class="wn-card" id="whatsNewCard">
+    <div class="wn-hero">
+      <div class="wn-hero-top">
+        <span class="wn-kicker"><span class="wn-kicker-dot"></span>KERNEL V5 · 第五代强行兼容内核已就位</span>
+        <span class="wn-ver-pill" id="wnVerBadge">V6.41 旗舰进化版</span>
+      </div>
+      <h2 class="wn-title" id="whatsNewTitle">无视热更 · 强行接管 · 秒级热切</h2>
+      <p class="wn-sub">正面击穿腾讯辅助设置云端热更封锁，从底层协议、内存视图到五重防崩装甲完成全链路重构升级。</p>
+    </div>
+    <div class="wn-body">
+      <div class="wn-feat">
+        <div class="wn-feat-head">
+          <span class="wn-feat-title">🔥 强行接管 WeGame 界面显示</span>
+          <span class="wn-feat-tag">正面破壁</span>
+        </div>
+        <p class="wn-feat-desc">深度破译并重写官方 Vue 3 响应式列表！现在打开 WeGame 辅助设置，下拉框直接原原本本显示你的 10 条自定义喊话；云端底层自动披挂「通用告警」隐身护甲，彻底免疫官方清洗重置。</p>
+      </div>
+      <div class="wn-feat">
+        <div class="wn-feat-head">
+          <span class="wn-feat-title">⚡ 1.5 秒零感秒切 · 5 档预设直穿</span>
+          <span class="wn-feat-tag green">极速热切</span>
+        </div>
+        <p class="wn-feat-desc">全新本地 204 条件哈希零锁快检协议：待机 0 磁盘读写、0 接口打扰；一旦点击 5 档预设或按 Ctrl+1~5，最快 0.1~1.5 秒直穿腾讯云端，WeGame 页面文字当场实时跳变！</p>
+      </div>
+      <div class="wn-feat">
+        <div class="wn-feat-head">
+          <span class="wn-feat-title">🛡️ 破除死板版本号 · 智能强行兼容</span>
+          <span class="wn-feat-tag">越级免死</span>
+        </div>
+        <p class="wn-feat-desc">告别客户端升个小版本就红字停摆！全新 9 锚点语义特征自适应引擎无视代码混淆漂移；未来 WeGame 更新只要核心通信结构匹配，自动点亮绿标「校验：强行兼容」直接放行！</p>
+      </div>
+      <div class="wn-feat">
+        <div class="wn-feat-head">
+          <span class="wn-feat-title">📡 腾讯网页热更哨兵 · 一键重注</span>
+          <span class="wn-feat-tag amber">全天候巡航</span>
+        </div>
+        <p class="wn-feat-desc">后台静默监控腾讯 CDN 云端动态：运行中一旦发现腾讯偷偷热更网页冲掉补丁，主页横幅秒弹警报并提供「立即强行重注」，再也不会卡在等待连接盲猜原因。</p>
+      </div>
+      <div class="wn-armor-bar">
+        <span style="font-size:15px;line-height:1.2;">🦾</span>
+        <div><strong>V6.41 五重焊死级稳定装甲：</strong>新增三级无损 JS 字节榨取引擎 + RFC 1952 单字节精确填充（零惧缓存压缩空间吃紧）、杀软瞬时锁文件 6 级退避强写、WeGame 内误点“恢复默认” 1.5 秒自动焊回、中途关闭辅助小窗自动解锁自愈！</div>
+      </div>
+    </div>
+    <div class="wn-foot">
+      <span class="wn-foot-note">B站：bia哩bia哩 原创打造 · 点击顶栏版本号可随时复看本战报</span>
+      <button class="wn-ok-btn" id="whatsNewOkBtn" type="button">太顶了，立即开爽 →</button>
     </div>
   </div>
 </div>
@@ -3694,6 +4005,7 @@
     lastPresetIdx: -1,
     editingPresetIdx: -1,
     initialized: false,
+    pendingWhatsNew: false,
     updateHasAsset: false,
     tplModalTab: "user",
     tplModalQuery: "",
@@ -4468,11 +4780,40 @@
     }, 120);
   }
 
+  function openWhatsNewModal() {
+    const bd = $("whatsNewBackdrop");
+    if (!bd) return;
+    bd.classList.add("open");
+    setTimeout(() => { try { $("whatsNewOkBtn") && $("whatsNewOkBtn").focus(); } catch (_) {} }, 60);
+  }
+
+  function closeWhatsNewModal() {
+    const bd = $("whatsNewBackdrop");
+    if (!bd || !bd.classList.contains("open")) return;
+    bd.classList.remove("open");
+    if (state.pendingWhatsNew) {
+      state.pendingWhatsNew = false;
+      send({ type: "ackWhatsNew" });
+    }
+    if (state.initialized && !state.didPromptPickTemplate && !state.selectedTplLabel) {
+      state.didPromptPickTemplate = true;
+      setTimeout(() => {
+        if (!state.selectedTplLabel) {
+          showToast("请选择模板", "warning", 3200);
+        }
+      }, 260);
+    }
+  }
+
   function closeCreatorModal() {
     const bd = $("creatorModalBackdrop");
     if (!bd || !bd.classList.contains("open")) return;
     bd.classList.remove("open");
     creatorModalDismissed = true;
+    if (state.pendingWhatsNew) {
+      setTimeout(() => openWhatsNewModal(), 170);
+      return;
+    }
     if (state.initialized && !state.didPromptPickTemplate && !state.selectedTplLabel) {
       state.didPromptPickTemplate = true;
       setTimeout(() => {
@@ -5161,9 +5502,17 @@
     switch (msg.type) {
       case "init":
         state.initialized = true;
-        $("verTag").textContent = "V" + (msg.version || "6.40");
-        if ($("splashSub")) $("splashSub").textContent = "V" + (msg.version || "6.40") + " · 就绪";
-        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + (msg.version || "6.40");
+        const verStr = msg.version || "6.41";
+        $("verTag").textContent = "V" + verStr;
+        if ($("wnVerBadge")) $("wnVerBadge").textContent = "V" + verStr + " 旗舰进化版";
+        if ($("splashSub")) $("splashSub").textContent = "V" + verStr + " · 就绪";
+        if ($("creatorVerText")) $("creatorVerText").textContent = "WAGAME 喊话自定义工具 V" + verStr;
+        if (msg.showWhatsNew) {
+          state.pendingWhatsNew = true;
+          if (creatorModalDismissed) {
+            setTimeout(() => openWhatsNewModal(), 180);
+          }
+        }
         if (msg.upgradeNotice) {
           setTimeout(() => showToast(msg.upgradeNotice, "success", 4200), 500);
         }
@@ -5415,6 +5764,18 @@
     });
   }
 
+  if ($("verTag")) {
+    $("verTag").addEventListener("click", () => openWhatsNewModal());
+  }
+  if ($("whatsNewOkBtn")) {
+    $("whatsNewOkBtn").addEventListener("click", closeWhatsNewModal);
+  }
+  if ($("whatsNewBackdrop")) {
+    $("whatsNewBackdrop").addEventListener("click", ev => {
+      if (ev.target === $("whatsNewBackdrop")) closeWhatsNewModal();
+    });
+  }
+
   $("moreBtn").addEventListener("click", ev => {
     ev.stopPropagation();
     $("moreMenu").classList.toggle("open");
@@ -5432,6 +5793,7 @@
       else if (a === "exportShare") send({ type: "exportShare" });
       else if (a === "saveUserTemplate") openTplModal(true);
       else if (a === "ensureShortcuts") send({ type: "ensureShortcuts" });
+      else if (a === "showWhatsNew") openWhatsNewModal();
       else if (a === "checkUpdate") send({ type: "checkUpdate" });
       else if (a === "randomPack") { send({ type: "randomPack" }); state.selectedTplLabel = "随机整套"; state.tplSaveReminder = true; updateTplPickerUI(); remindStep1Save(); }
       else if (a === "revertDraft") send({ type: "revertDraft" });
@@ -5868,6 +6230,13 @@
   $("sheetCancel").addEventListener("click", () => closeSheet(false));
 
   document.addEventListener("keydown", ev => {
+    if ($("whatsNewBackdrop") && $("whatsNewBackdrop").classList.contains("open")) {
+      if (ev.key === "Escape" || ev.key === "Enter") {
+        ev.preventDefault();
+        closeWhatsNewModal();
+      }
+      return;
+    }
     if ($("updateModalBackdrop") && $("updateModalBackdrop").classList.contains("open")) {
       if (ev.key === "Escape") { ev.preventDefault(); $("updateModalBackdrop").classList.remove("open"); }
       return;
@@ -6005,7 +6374,7 @@
       ]
     });
     state.logs = [
-      { time: "19:58:01", level: "信息", message: "工具启动：V6.40（WebView2 硬件加速渲染）", tone: "neutral" },
+      { time: "19:58:01", level: "信息", message: "工具启动：V6.41（WebView2 硬件加速渲染）", tone: "neutral" },
       { time: "19:58:02", level: "检测", message: "检测到 WeGame 6.8.0.12155，助手 5.15.1.1018，版本校验通过。", tone: "neutral" },
       { time: "19:58:05", level: "同步", message: "WeGame 已读取本地喊话接口，累计请求 12 次。", tone: "accent" },
       { time: "19:58:12", level: "成功", message: "WeGame 已确认保存当前喊话，强力覆盖生效（纯净模式：关闭，一键喊话：开启）。", tone: "success" }
